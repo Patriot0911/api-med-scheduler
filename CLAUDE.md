@@ -36,7 +36,7 @@ npm run seed:run                # build + створити роль Admin і к�
 ## Скіли й правила
 
 Процедури — `.claude/skills/`. Переносні (NestJS + TypeORM, без домену): `nest-module-anatomy`, `nest-dto-validation`, `nest-authorization`, `typeorm-migrations`. Доменні: `scheduler-lessons`, `scheduler-accounts`. Наскрізні: `api-contract-change` (синхронізація з фронтом), `api-rebuild-plan` (рішення дня нуль і порядок побудови).
-Сабагенти — `.claude/agents/`: `devops-engineer` (інфраструктура, Docker, CI/CD, деплой, Postgres у проді; з кореневої папки доступний через symlink `../.claude/agents/`).
+Сабагенти — `.claude/agents/` (з кореневої папки доступні через symlink `../.claude/agents/`): `devops-engineer` (інфраструктура, Docker, CI/CD, деплой, Postgres у проді), `security-auditor` (аудит безпеки обох репо; його правила — `.claude/agent-rules/security-auditor/`, звіти — лише в `../.private/security/`, поза git).
 Жорсткі обмеження — `.claude/rules/`, вхід — `index.md`.
 
 ## Структура
