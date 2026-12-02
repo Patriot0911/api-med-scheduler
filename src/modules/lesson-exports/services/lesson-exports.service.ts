@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  ForbiddenException,
   HttpException,
   HttpStatus,
   Injectable,
@@ -13,13 +14,17 @@ import utc from 'dayjs/plugin/utc';
 import timezone from 'dayjs/plugin/timezone';
 import { LessonAccessService } from 'src/modules/lesson/services/lesson-access.service';
 import { ILessonActorModel } from 'src/modules/lesson/models/lesson-actor.model';
-import { ICreateLessonExportModel } from '../models/create-lesson-export.model';
+import { ICreateAdminLessonExportModel, ICreateLessonExportModel } from '../models/create-lesson-export.model';
+import { LessonExportKind } from '../models/lesson-export-kind.enum';
+import { LessonExportScope } from '../models/lesson-export-scope.enum';
+import { TLessonExportSource } from '../models/lesson-export-source.model';
 import { ILessonExportParamsModel, TNormalizedLessonExportParams } from '../models/lesson-export-params.model';
 import {
   EXPORT_DEFAULT_COLUMNS,
   EXPORT_DEFAULT_LOCALE,
   EXPORT_DEFAULT_TZ,
   EXPORT_GENERATION_DEADLINE_MS,
+  XLSX_CONTENT_TYPE,
 } from '../lesson-exports.constants';
 import { LessonsExportDataService } from './lessons-export-data.service';
 import { LessonsListRendererService } from './lessons-list-renderer.service';
@@ -28,10 +33,9 @@ import { ExportSlotsService } from './export-slots.service';
 dayjs.extend(utc);
 dayjs.extend(timezone);
 
-const XLSX_CONTENT_TYPE = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
-
 /**
  * Generates the file straight into the response; nothing is stored on the server.
+ * Both export endpoints share it: slots, deadline, count and stream.
  * Every check happens before the first byte, so a refusal is still a JSON error with its status.
  */
 @Injectable()
@@ -48,12 +52,36 @@ export class LessonExportsService {
     this.maxLessons = configService.getOrThrow<number>('exports.maxLessons');
   }
 
-  async exportToResponse(actor: ILessonActorModel, { kind, params, }: ICreateLessonExportModel, response: Response): Promise<void> {
-    this.lessonAccessService.assertCanExport(actor, kind);
+  /** Teacher domain: the access rule decides first, then the scope fixes the source */
+  async exportToResponse(actor: ILessonActorModel, { kind, scope, params, }: ICreateLessonExportModel, response: Response): Promise<void> {
+    this.lessonAccessService.assertCanExport(actor, kind, scope);
     if (!actor.userId) {
       throw new UnauthorizedException();
     }
+    await this.streamExport(actor.userId, kind, this.toSource(scope, actor), params, response);
+  }
 
+  /** Admin panel: every lesson, access is checked by the endpoint permissions */
+  async exportAllToResponse(userId: string, { kind, params, }: ICreateAdminLessonExportModel, response: Response): Promise<void> {
+    await this.streamExport(userId, kind, { type: 'admin', }, params, response);
+  }
+
+  private toSource(scope: LessonExportScope, actor: ILessonActorModel): TLessonExportSource {
+    switch (scope) {
+      case LessonExportScope.DEPARTMENT:
+        return { type: 'department', actor, };
+      default:
+        throw new ForbiddenException('This export is not available');
+    }
+  }
+
+  private async streamExport(
+    userId: string,
+    kind: LessonExportKind,
+    source: TLessonExportSource,
+    params: ILessonExportParamsModel,
+    response: Response,
+  ): Promise<void> {
     const abortController = new AbortController();
     let clientGone = false;
     let deadlineExceeded = false;
@@ -70,7 +98,7 @@ export class LessonExportsService {
       return;
     }
 
-    const slot = this.exportSlotsService.tryAcquire(actor.userId);
+    const slot = this.exportSlotsService.tryAcquire(userId);
     if (!slot.acquired) {
       response.off('close', onClose);
       if (slot.reason === 'user_busy') {
@@ -85,7 +113,7 @@ export class LessonExportsService {
     }, EXPORT_GENERATION_DEADLINE_MS);
     try {
       const normalizedParams = this.normalizeParams(params);
-      const lessonsCount = await this.lessonsExportDataService.countLessons(kind, normalizedParams, actor);
+      const lessonsCount = await this.lessonsExportDataService.countLessons(kind, source, normalizedParams);
       if (clientGone || this.isConnectionClosed(response)) {
         return;
       }
@@ -108,7 +136,7 @@ export class LessonExportsService {
       try {
         await this.lessonsListRendererService.render(
           response,
-          this.lessonsExportDataService.iterateLessons(kind, normalizedParams, actor),
+          this.lessonsExportDataService.iterateLessons(kind, source, normalizedParams),
           normalizedParams,
           { maxLessons: this.maxLessons, signal: abortController.signal, },
         );

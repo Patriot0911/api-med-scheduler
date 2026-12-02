@@ -8,9 +8,10 @@ import { LessonDepartmentEntity } from 'src/modules/lesson/entities/lesson-depar
 import { LessonsGroupEntity } from 'src/modules/lesson/entities/lessons-group.entity';
 import { LessonsService } from 'src/modules/lesson/services/lessons.service';
 import { LessonAccessService } from 'src/modules/lesson/services/lesson-access.service';
-import { ILessonActorModel } from 'src/modules/lesson/models/lesson-actor.model';
+import { LessonScope } from 'src/modules/lesson/models/lesson-scope.enum';
 import { LessonExportKind } from '../models/lesson-export-kind.enum';
 import { ILessonExportParamsModel } from '../models/lesson-export-params.model';
+import { TLessonExportSource } from '../models/lesson-export-source.model';
 import { ILessonExportRowModel } from '../models/lesson-export-row.model';
 import { EXPORT_BATCH_SIZE } from '../lesson-exports.constants';
 
@@ -20,8 +21,8 @@ interface ILessonNameRow {
 }
 
 /**
- * Lessons of an export. The kind fixes the source on the server: `filtered_list` is exactly
- * what GET /lessons/list returns for the actor with the same filters.
+ * Lessons of an export. The source is fixed by the endpoint: `department` is exactly
+ * GET /lessons/my?scope=department, `admin` is exactly GET /admin/lessons with the same filters.
  */
 @Injectable()
 export class LessonsExportDataService {
@@ -38,19 +39,19 @@ export class LessonsExportDataService {
     private lessonGroupsRepository: Repository<LessonsGroupEntity>,
   ) {}
 
-  async countLessons(kind: LessonExportKind, params: ILessonExportParamsModel, actor: ILessonActorModel): Promise<number> {
-    return await this.buildSourceQuery(kind, params, actor).getCount();
+  async countLessons(kind: LessonExportKind, source: TLessonExportSource, params: ILessonExportParamsModel): Promise<number> {
+    return await this.buildSourceQuery(kind, source, params).getCount();
   }
 
   /** Batches in (date, id) order, read by keyset so that every batch costs the same */
   async *iterateLessons(
     kind: LessonExportKind,
+    source: TLessonExportSource,
     params: ILessonExportParamsModel,
-    actor: ILessonActorModel,
   ): AsyncGenerator<ILessonExportRowModel[]> {
     let cursor: Pick<LessonEntity, 'id' | 'date'> | null = null;
     for (;;) {
-      const batchQb = this.buildSourceQuery(kind, params, actor)
+      const batchQb = this.buildSourceQuery(kind, source, params)
         .select(['ls.id', 'ls.date', 'ls.duration', 'ls.name', 'ls.note', 'ls.visibility', 'ls.lessonGroupId',])
         .orderBy('ls.date', 'ASC')
         .addOrderBy('ls.id', 'ASC')
@@ -74,12 +75,25 @@ export class LessonsExportDataService {
     }
   }
 
-  private buildSourceQuery(kind: LessonExportKind, params: ILessonExportParamsModel, actor: ILessonActorModel): SelectQueryBuilder<LessonEntity> {
+  private buildSourceQuery(
+    kind: LessonExportKind,
+    source: TLessonExportSource,
+    params: ILessonExportParamsModel,
+  ): SelectQueryBuilder<LessonEntity> {
     switch (kind) {
       case LessonExportKind.FILTERED_LIST:
-        return this.lessonAccessService.applyVisibility(this.lessonsService.buildLessonsQuery(params), actor);
+        break;
       default:
         throw new Error(`No lessons source for export kind ${String(kind)}`);
+    }
+    const lessonsQb = this.lessonsService.buildLessonsQuery(params);
+    switch (source.type) {
+      case 'department':
+        return this.lessonAccessService.applyScope(lessonsQb, source.actor, [LessonScope.DEPARTMENT,]);
+      case 'admin':
+        return lessonsQb;
+      default:
+        throw new Error(`Unknown export source ${String((source as { type: unknown }).type)}`);
     }
   }
 

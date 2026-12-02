@@ -7,6 +7,7 @@ import { StudentGroupLessonEntity } from 'src/modules/lesson/entities/student-gr
 import { LessonDepartmentEntity } from 'src/modules/lesson/entities/lesson-department.entity';
 import { LessonsGroupEntity } from 'src/modules/lesson/entities/lessons-group.entity';
 import { LessonExportsController } from './controllers/lesson-exports.controller';
+import { AdminLessonExportsController } from './controllers/admin-lesson-exports.controller';
 import { LessonExportsService } from './services/lesson-exports.service';
 import { ExportSlotsService } from './services/export-slots.service';
 import { LessonsExportDataService } from './services/lessons-export-data.service';
@@ -26,7 +27,7 @@ import { EXPORT_THROTTLE_LIMIT, EXPORT_THROTTLE_TTL_MS } from './lesson-exports.
     // applied only where UserThrottlerGuard is used, not globally
     ThrottlerModule.forRoot([{ name: 'lesson-exports', ttl: EXPORT_THROTTLE_TTL_MS, limit: EXPORT_THROTTLE_LIMIT, },]),
   ],
-  controllers: [LessonExportsController,],
+  controllers: [LessonExportsController, AdminLessonExportsController,],
   providers: [
     LessonExportsService,
     ExportSlotsService,

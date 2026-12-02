@@ -11,6 +11,7 @@ import { ILessonActorModel } from '../models/lesson-actor.model';
 import { LessonVisibility } from '../models/lesson-visibility.enum';
 import { LessonScope } from '../models/lesson-scope.enum';
 import { LessonExportKind } from 'src/modules/lesson-exports/models/lesson-export-kind.enum';
+import { LessonExportScope } from 'src/modules/lesson-exports/models/lesson-export-scope.enum';
 
 /** What the access rules need to know about a lesson, from an entity or an item model alike */
 export interface ILessonAccessTarget {
@@ -140,16 +141,22 @@ export class LessonAccessService {
   }
 
   /**
-   * Exporting is reading: each kind exports lessons the actor already sees. A kind tied to a role
-   * (own schedule, department views) will require it here.
+   * Teacher-domain export: only the head of a department, only its lessons; anything else is refused.
+   * The admin panel exports through its own endpoint, guarded by permissions.
    */
-  assertCanExport(actor: ILessonActorModel, kind: LessonExportKind): void {
-    if (!actor.userId) {
-      throw new ForbiddenException('Sign in to export lessons');
-    }
+  assertCanExport(actor: ILessonActorModel, kind: LessonExportKind, scope: LessonExportScope): void {
     switch (kind) {
       case LessonExportKind.FILTERED_LIST:
-        return;
+        break;
+      default:
+        throw new ForbiddenException('This export is not available');
+    }
+    switch (scope) {
+      case LessonExportScope.DEPARTMENT:
+        if (actor.headOfDepartmentId) {
+          return;
+        }
+        throw new ForbiddenException('Only the head of a department may export its lessons');
       default:
         throw new ForbiddenException('This export is not available');
     }

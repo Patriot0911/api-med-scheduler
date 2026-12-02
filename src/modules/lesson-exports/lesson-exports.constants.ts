@@ -1,6 +1,8 @@
 import { LessonExportColumn } from './models/lesson-export-column.enum';
 import { TExportLocale } from './models/export-locale.model';
 
+export const XLSX_CONTENT_TYPE = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+
 export const EXPORT_MAX_PERIOD_DAYS = 366;
 export const EXPORT_BATCH_SIZE = 500;
 export const EXPORT_GENERATION_DEADLINE_MS = 120 * 1000;

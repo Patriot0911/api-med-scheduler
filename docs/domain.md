@@ -181,7 +181,7 @@ canManageRole(A, R) = rank(A) > R.rolePriority ∧ (isAdmin(A) ∨ R.permissions
 | `LessonsService` / `LessonsGroupsService` | Логіка **без перевірок доступу**: CRUD, `buildLessonsQuery`, `getPage` / `getList`, серії. Адмін-контролери викликають їх напряму |
 | `ManagedLessonsService` / `ManagedLessonGroupsService` | Домен викладачів: спершу правила, потім базові сервіси, і `canEdit` перераховується для actor-а |
 | `MyLessonsService` | `/lessons/my`: базовий запит + `applyScope` |
-| `LessonsExportDataService` / `LessonExportsService` (модуль `lesson-exports`) | Джерело занять експорту: вид → базовий запит + правило з `LessonAccessService`; хто може експортувати вид — `LessonAccessService.assertCanExport`; `LessonExportsService` — перевірки, семафор і потік файлу у відповідь |
+| `LessonsExportDataService` / `LessonExportsService` (модуль `lesson-exports`) | Джерело занять експорту визначає ендпоінт: `department` — базовий запит + `applyScope(department)`, `admin` — базовий запит без правил видимості. Хто може експортувати в домені викладачів — `LessonAccessService.assertCanExport`; адмін-ендпоінт — лише `PermissionsGuard`, без `LessonAccessService`. `LessonExportsService` — спільні для обох ендпоінтів перевірки, слоти, дедлайн і потік файлу у відповідь |
 
 Нова дія над заняттями: правило → `LessonAccessService`, логіка → `LessonsService`, зв'язка → `Managed*Service`, ендпоінт → контролер з `@LessonActor()`. Адмін-варіант — в `admin-*.controller.ts` поверх базового сервісу.
 
@@ -206,11 +206,16 @@ canManageRole(A, R) = rank(A) > R.rolePriority ∧ (isAdmin(A) ∨ R.permissions
 
 ### Експорт занять в Excel
 
-Модуль `lesson-exports`, лише `POST /lessons/exports` — відповідь одразу потік xlsx. Файли на сервері не зберігаються (немає задач, черги, статусів). Експорт — це читання: файл містить лише те, що користувач і так бачить.
+Модуль `lesson-exports`, два ендпоінти — відповідь одразу потік xlsx. Файли на сервері не зберігаються (немає задач, черги, статусів). Експорт доступний лише на сторінці завідувача кафедри й в адмін-панелі; звичайним викладачам і студентам — ні.
 
-- **Вид (`kind`) визначає джерело на сервері**, клієнт `scope` не передає. `filtered_list` = рівно `GET /lessons/list` з тими самими фільтрами (`buildLessonsQuery` + `applyVisibility`), період `dateFrom`–`dateTo` обов'язковий (≤ 366 днів). Невідомий вид — відмова (default-deny, SEC-029).
-- **Хто може** — `LessonAccessService.assertCanExport(actor, kind)`: `filtered_list` — будь-хто з токеном; види завідувача / викладача (наступні етапи) вимагатимуть роль (403).
-- **Порядок, усе до першого байта** (помилки — звичайний JSON): throttler 10 запитів / 60 с на користувача (429) → валідація (400) → `assertCanExport` (403) → якщо клієнт уже закрив з'єднання — нічого не робиться, слот не захоплюється → один експорт одночасно на користувача (вже є активний — 429 `An export is already in progress`) → слот семафора `EXPORTS_MAX_CONCURRENT` (дефолт 2, немає вільного — 503) → `COUNT` тим самим запитом, понад `EXPORTS_MAX_LESSONS` (дефолт 20 000) — 400 → заголовки й потік (200).
+| Ендпоінт | Хто | Джерело | Тіло |
+|---|---|---|---|
+| `POST /lessons/exports` | Лише завідувач кафедри (`headOfDepartmentId`), `LessonAccessService.assertCanExport(actor, kind, scope)`, default-deny. Інакше 403 `Only the head of a department may export its lessons` | Заняття його кафедри: `buildLessonsQuery` + `applyScope([department])`, як `GET /lessons/my?scope=department` | `{ kind, scope: 'department', params }`; `scope` обов'язковий, інше значення — 400 |
+| `POST /admin/lessons/exports` | `read_lessons` / `manage_lessons` (`PermissionsGuard`; admin завжди) | Усі заняття, зокрема приховані: `buildLessonsQuery`, як `GET /admin/lessons` | `{ kind, params }` (`scope` відкидається whitelist-ом) |
+
+- **Джерело визначає ендпоінт (+ `scope`)**, не клієнтські фільтри: фільтри `params` лише звужують його. Вид `filtered_list` — список із тими самими фільтрами, що й у відповідному `GET`; період `dateFrom`–`dateTo` обов'язковий (≤ 366 днів). Невідомий вид / scope — відмова (default-deny, SEC-029).
+- **Спільне для обох**: throttler (один лічильник на користувача для обох ендпоінтів), слоти, ліміт занять, дедлайн і потік.
+- **Порядок, усе до першого байта** (помилки — звичайний JSON): throttler 10 запитів / 60 с на користувача (429) → валідація (400) → доступ (403: `assertCanExport` або `PermissionsGuard`, в адмінці він іде ще до throttler-а) → якщо клієнт уже закрив з'єднання — нічого не робиться, слот не захоплюється → один експорт одночасно на користувача (вже є активний — 429 `An export is already in progress`) → слот семафора `EXPORTS_MAX_CONCURRENT` (дефолт 2, немає вільного — 503) → `COUNT` тим самим запитом, понад `EXPORTS_MAX_LESSONS` (дефолт 20 000) — 400 → заголовки й потік (200).
 - **Генерація** — порціями по 500 за `(date, id)`; між порціями очікується `drain` відповіді. Обрив клієнта зупиняє читання з БД. Дедлайн 120 с стартує одразу після захоплення слоту й покриває `COUNT`: спрацював до заголовків — 503 JSON, після — з'єднання обривається, як і за будь-якої помилки після першого байта (JSON уже неможливий, SEC-026). Слот користувача й слот семафора звільняються завжди.
 
 ## Карта ендпоінтів
@@ -233,11 +238,13 @@ canManageRole(A, R) = rank(A) > R.rolePriority ∧ (isAdmin(A) ∨ R.permissions
 
 **lessons** (домен викладачів) — `GET list`, `GET list/:id` 🔓/🔑 (з урахуванням видимості; фільтри й пагінація — див. [Фільтри списків занять](#фільтри-списків-занять)) · `GET my` 🔑 (`scope`, ті самі фільтри) · `POST /`, `PATCH /:id`, `DELETE /:id` 🔑 (вирішують правила `LessonAccessService`)
 
-**lessons/exports** — `POST /` 🔑 → файл xlsx (потік). Див. [Експорт занять в Excel](#експорт-занять-в-excel)
+**lessons/exports** — `POST /` 🔑 лише завідувач кафедри → файл xlsx (потік) занять його кафедри. Див. [Експорт занять в Excel](#експорт-занять-в-excel)
 
 **lessons-groups** (домен викладачів) — усе 🔑: `GET list`, `GET my`, `GET usable`, `GET usable/list`, `GET list/:id`, `POST /:groupId/lessons`, `POST /`, `POST with-lessons`, `POST generate-series`, `PUT /:id`, `DELETE /:id`, `PUT /:groupId/lessons/:lessonId`, `PUT /:groupId/lessons`, `POST /:groupId/lessons/remove`
 
 **admin/lessons** — `GET /`, `GET /:id` (read/manage_lessons) · `POST /`, `PATCH /:id`, `DELETE /:id`, `POST delete` (manage_lessons)
+
+**admin/lessons/exports** — `POST /` (read/manage_lessons) → файл xlsx (потік) усіх занять. Див. [Експорт занять в Excel](#експорт-занять-в-excel)
 
 **admin/lessons-groups** — `GET /`, `GET /:id` (read/manage_lessons) · `POST /`, `POST with-lessons`, `POST /:groupId/lessons`, `POST generate-series`, `PUT /:id`, `DELETE /:id` (`?withLessons`), `PUT /:groupId/lessons/:lessonId`, `PUT /:groupId/lessons`, `POST /:groupId/lessons/remove` (manage_lessons)
 
