@@ -20,6 +20,8 @@ paths:
 | `DB_MIGRATIONS_RUN` | `'FALSE'` disables `migrationsRun` on start; in production migrations run in a separate container (`docker run <image> migrate`) |
 | `JWT_ACCESS_SECRET`, `JWT_REFRESH_SECRET` | token secrets; required with `APP_ENV=production` (the app will not start without them), default strings in dev |
 | `JWT_ACCESS_TTL`, `JWT_REFRESH_TTL`, `PASSWORD_RESET_TTL` | duration: seconds or a number with `s` / `m` / `h` / `d` (`15m`, `7d`), see `config/duration.ts`. An invalid value stops startup. Defaults: 900 / 604800 / 86400 |
+| `EXPORTS_MAX_LESSONS` | most lessons in one Excel export; more → 400. Default `20000` |
+| `EXPORTS_MAX_CONCURRENT` | Excel exports generated at once in the process; more → 503. Default `2`. An invalid value of either (not a positive integer) stops startup |
 | `FEATURE_REGISTER` | `'TRUE'` enables `POST /api/auth/register` |
 | `INIT_EMAIL`, `INIT_PASSWORD` | admin credentials for `seed:run` |
 

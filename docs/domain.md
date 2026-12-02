@@ -181,6 +181,7 @@ canManageRole(A, R) = rank(A) > R.rolePriority ∧ (isAdmin(A) ∨ R.permissions
 | `LessonsService` / `LessonsGroupsService` | Логіка **без перевірок доступу**: CRUD, `buildLessonsQuery`, `getPage` / `getList`, серії. Адмін-контролери викликають їх напряму |
 | `ManagedLessonsService` / `ManagedLessonGroupsService` | Домен викладачів: спершу правила, потім базові сервіси, і `canEdit` перераховується для actor-а |
 | `MyLessonsService` | `/lessons/my`: базовий запит + `applyScope` |
+| `LessonsExportDataService` / `LessonExportsService` (модуль `lesson-exports`) | Джерело занять експорту: вид → базовий запит + правило з `LessonAccessService`; хто може експортувати вид — `LessonAccessService.assertCanExport`; `LessonExportsService` — перевірки, семафор і потік файлу у відповідь |
 
 Нова дія над заняттями: правило → `LessonAccessService`, логіка → `LessonsService`, зв'язка → `Managed*Service`, ендпоінт → контролер з `@LessonActor()`. Адмін-варіант — в `admin-*.controller.ts` поверх базового сервісу.
 
@@ -203,6 +204,15 @@ canManageRole(A, R) = rank(A) > R.rolePriority ∧ (isAdmin(A) ∨ R.permissions
 - `POST /admin/lessons-groups/:id/lessons/remove` `{ lessonIds }` — виймає заняття з **цієї** групи (заняття інших груп не чіпає); відповідь — скільки вийнято.
 - `POST /admin/lessons/delete` `{ lessonIds }` — кілька занять одразу; відсутні id пропускаються, відповідь — скільки видалено.
 
+### Експорт занять в Excel
+
+Модуль `lesson-exports`, лише `POST /lessons/exports` — відповідь одразу потік xlsx. Файли на сервері не зберігаються (немає задач, черги, статусів). Експорт — це читання: файл містить лише те, що користувач і так бачить.
+
+- **Вид (`kind`) визначає джерело на сервері**, клієнт `scope` не передає. `filtered_list` = рівно `GET /lessons/list` з тими самими фільтрами (`buildLessonsQuery` + `applyVisibility`), період `dateFrom`–`dateTo` обов'язковий (≤ 366 днів). Невідомий вид — відмова (default-deny, SEC-029).
+- **Хто може** — `LessonAccessService.assertCanExport(actor, kind)`: `filtered_list` — будь-хто з токеном; види завідувача / викладача (наступні етапи) вимагатимуть роль (403).
+- **Порядок, усе до першого байта** (помилки — звичайний JSON): throttler 10 запитів / 60 с на користувача (429) → валідація (400) → `assertCanExport` (403) → якщо клієнт уже закрив з'єднання — нічого не робиться, слот не захоплюється → один експорт одночасно на користувача (вже є активний — 429 `An export is already in progress`) → слот семафора `EXPORTS_MAX_CONCURRENT` (дефолт 2, немає вільного — 503) → `COUNT` тим самим запитом, понад `EXPORTS_MAX_LESSONS` (дефолт 20 000) — 400 → заголовки й потік (200).
+- **Генерація** — порціями по 500 за `(date, id)`; між порціями очікується `drain` відповіді. Обрив клієнта зупиняє читання з БД. Дедлайн 120 с стартує одразу після захоплення слоту й покриває `COUNT`: спрацював до заголовків — 503 JSON, після — з'єднання обривається, як і за будь-якої помилки після першого байта (JSON уже неможливий, SEC-026). Слот користувача й слот семафора звільняються завжди.
+
 ## Карта ендпоінтів
 
 Усі шляхи з префіксом `/api`. 🔓 — без токена, 🔑 — лише токен, інакше — перелічені дозволи (`admin` проходить завжди). Зміни users і roles додатково перевіряються ієрархією ролей.
@@ -222,6 +232,8 @@ canManageRole(A, R) = rank(A) > R.rolePriority ∧ (isAdmin(A) ∨ R.permissions
 **semesters** — CRUD (admin)
 
 **lessons** (домен викладачів) — `GET list`, `GET list/:id` 🔓/🔑 (з урахуванням видимості; фільтри й пагінація — див. [Фільтри списків занять](#фільтри-списків-занять)) · `GET my` 🔑 (`scope`, ті самі фільтри) · `POST /`, `PATCH /:id`, `DELETE /:id` 🔑 (вирішують правила `LessonAccessService`)
+
+**lessons/exports** — `POST /` 🔑 → файл xlsx (потік). Див. [Експорт занять в Excel](#експорт-занять-в-excel)
 
 **lessons-groups** (домен викладачів) — усе 🔑: `GET list`, `GET my`, `GET usable`, `GET usable/list`, `GET list/:id`, `POST /:groupId/lessons`, `POST /`, `POST with-lessons`, `POST generate-series`, `PUT /:id`, `DELETE /:id`, `PUT /:groupId/lessons/:lessonId`, `PUT /:groupId/lessons`, `POST /:groupId/lessons/remove`
 

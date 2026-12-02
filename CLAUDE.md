@@ -36,7 +36,7 @@ npm run seed:run                # build + створити роль Admin і к�
 ## Скіли й правила
 
 Процедури — `.claude/skills/`. Переносні (NestJS + TypeORM, без домену): `nest-module-anatomy`, `nest-dto-validation`, `nest-authorization`, `typeorm-migrations`. Доменні: `scheduler-lessons`, `scheduler-accounts`. Наскрізні: `api-contract-change` (синхронізація з фронтом), `api-rebuild-plan` (рішення дня нуль і порядок побудови).
-Сабагенти — `.claude/agents/` (з кореневої папки доступні через symlink `../.claude/agents/`): `devops-engineer` (інфраструктура, Docker, CI/CD, деплой, Postgres у проді), `security-auditor` (аудит безпеки обох репо; його правила — `.claude/agent-rules/security-auditor/`, звіти — лише в `../.private/security/`, поза git).
+Сабагенти — `.claude/agents/` (з кореневої папки доступні через symlink `../.claude/agents/`): `devops-engineer` (інфраструктура, Docker, CI/CD, деплой, Postgres у проді), `security-auditor` (аудит безпеки обох репо; його правила — `.claude/agent-rules/security-auditor/`, звіти — лише в `../.private/security/`, поза git), `feature-orchestrator` (наскрізні фічі: план і контракт у `../.plans/<фіча>/`, делегування, ревʼю, фінальні перевірки), `backend-developer` (реалізація задач у цьому репо за контрактом; фронтовий аналог `frontend-developer` — у `../front-med-scheduler/.claude/agents/`).
 Жорсткі обмеження — `.claude/rules/`, вхід — `index.md`.
 
 ## Структура
@@ -45,7 +45,7 @@ npm run seed:run                # build + створити роль Admin і к�
 src/
   main.ts                  # CORS, Swagger, глобальні ResponseInterceptor / AllExceptionsFilter / ValidationPipe
   app.module.ts            # ConfigModule (global) + TypeORM (autoLoadEntities, migrationsRun) + модулі
-  config/                  # registerAs('app' | 'database' | 'auth' | 'features'), експорт через index.ts
+  config/                  # registerAs('app' | 'database' | 'auth' | 'features' | 'exports'), експорт через index.ts
   database/
     data-source.ts         # DataSource для CLI TypeORM (читає .env через dotenv)
     migrations/            # <timestamp>-<kebab-name>.ts
@@ -59,6 +59,7 @@ src/
     models/                # Permission enum, IPaginationFilters, IGenericListPayloadResponse
   modules/
     auth/  users/  roles/  departments/  student-groups/  semester/  lesson/  dictionaries/  health/
+    lesson-exports/        # експорт занять в Excel: POST → потік xlsx у відповідь, без зберігання файлів
 ```
 
 ## Відомі пастки

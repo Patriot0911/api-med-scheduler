@@ -4,15 +4,25 @@ import {
   ArgumentsHost,
   HttpException,
   HttpStatus,
+  Logger,
 } from '@nestjs/common';
 import { Response } from 'express';
 import { EntityNotFoundError } from 'typeorm';
 
 @Catch()
 export class AllExceptionsFilter implements ExceptionFilter {
+  private readonly logger = new Logger(AllExceptionsFilter.name);
+
   catch(exception: unknown, host: ArgumentsHost) {
     const ctx = host.switchToHttp();
     const response = ctx.getResponse<Response>();
+
+    // a streamed body (file download) failed midway: the status is already sent, only cut the connection
+    if (response.headersSent) {
+      this.logger.error('Response failed after headers were sent', exception instanceof Error ? exception.stack : String(exception));
+      response.destroy();
+      return;
+    }
 
     const { status, message, } = this.toResponse(exception);
 

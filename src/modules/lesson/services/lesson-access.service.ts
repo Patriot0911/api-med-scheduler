@@ -10,6 +10,7 @@ import { LessonsGroupEntity } from '../entities/lessons-group.entity';
 import { ILessonActorModel } from '../models/lesson-actor.model';
 import { LessonVisibility } from '../models/lesson-visibility.enum';
 import { LessonScope } from '../models/lesson-scope.enum';
+import { LessonExportKind } from 'src/modules/lesson-exports/models/lesson-export-kind.enum';
 
 /** What the access rules need to know about a lesson, from an entity or an item model alike */
 export interface ILessonAccessTarget {
@@ -135,6 +136,22 @@ export class LessonAccessService {
             params: { actorStudentGroupId: actor.studentGroupId, },
           }
           : null;
+    }
+  }
+
+  /**
+   * Exporting is reading: each kind exports lessons the actor already sees. A kind tied to a role
+   * (own schedule, department views) will require it here.
+   */
+  assertCanExport(actor: ILessonActorModel, kind: LessonExportKind): void {
+    if (!actor.userId) {
+      throw new ForbiddenException('Sign in to export lessons');
+    }
+    switch (kind) {
+      case LessonExportKind.FILTERED_LIST:
+        return;
+      default:
+        throw new ForbiddenException('This export is not available');
     }
   }
 
