@@ -1,6 +1,6 @@
 import { Module } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
-import { appConfig, authConfig, dbConfig, featuresConfig } from './config';
+import { appConfig, authConfig, dbConfig, exportsConfig, featuresConfig } from './config';
 import { StudentGroupsModule } from './modules/student-groups/student-groups.module';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { UsersModule } from './modules/users/users.module';
@@ -11,6 +11,7 @@ import { SemesterModule } from './modules/semester/semester.module';
 import { LessonModule } from './modules/lesson/lesson.module';
 import { DepartmentsModule } from './modules/departments/departments.module';
 import { HealthModule } from './modules/health/health.module';
+import { LessonExportsModule } from './modules/lesson-exports/lesson-exports.module';
 
 @Module({
   imports: [
@@ -18,6 +19,7 @@ import { HealthModule } from './modules/health/health.module';
     RolesModule,
     UsersModule,
     LessonModule,
+    LessonExportsModule,
     SemesterModule,
     StudentGroupsModule,
     DepartmentsModule,
@@ -25,7 +27,7 @@ import { HealthModule } from './modules/health/health.module';
     HealthModule,
     ConfigModule.forRoot({
       isGlobal: true,
-      load: [appConfig, dbConfig, authConfig, featuresConfig,],
+      load: [appConfig, dbConfig, authConfig, featuresConfig, exportsConfig,],
     }),
     TypeOrmModule.forRootAsync({
       imports: [ConfigModule,],

@@ -10,6 +10,8 @@ import { LessonsGroupEntity } from '../entities/lessons-group.entity';
 import { ILessonActorModel } from '../models/lesson-actor.model';
 import { LessonVisibility } from '../models/lesson-visibility.enum';
 import { LessonScope } from '../models/lesson-scope.enum';
+import { LessonExportKind } from 'src/modules/lesson-exports/models/lesson-export-kind.enum';
+import { LessonExportScope } from 'src/modules/lesson-exports/models/lesson-export-scope.enum';
 
 /** What the access rules need to know about a lesson, from an entity or an item model alike */
 export interface ILessonAccessTarget {
@@ -135,6 +137,28 @@ export class LessonAccessService {
             params: { actorStudentGroupId: actor.studentGroupId, },
           }
           : null;
+    }
+  }
+
+  /**
+   * Teacher-domain export: only the head of a department, only its lessons; anything else is refused.
+   * The admin panel exports through its own endpoint, guarded by permissions.
+   */
+  assertCanExport(actor: ILessonActorModel, kind: LessonExportKind, scope: LessonExportScope): void {
+    switch (kind) {
+      case LessonExportKind.FILTERED_LIST:
+        break;
+      default:
+        throw new ForbiddenException('This export is not available');
+    }
+    switch (scope) {
+      case LessonExportScope.DEPARTMENT:
+        if (actor.headOfDepartmentId) {
+          return;
+        }
+        throw new ForbiddenException('Only the head of a department may export its lessons');
+      default:
+        throw new ForbiddenException('This export is not available');
     }
   }
 

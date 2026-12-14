@@ -53,6 +53,7 @@ import { ManagedLessonGroupsService } from './services/managed-lesson-groups.ser
   exports: [
     LessonsService,
     LessonsGroupsService,
+    LessonAccessService,
   ],
 })
 export class LessonModule {}

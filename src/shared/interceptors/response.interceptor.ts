@@ -3,6 +3,7 @@ import {
   ExecutionContext,
   Injectable,
   NestInterceptor,
+  StreamableFile,
 } from '@nestjs/common';
 import { map } from 'rxjs/operators';
 import { IGenericDataResponse } from '../models/generic-data.response';
@@ -11,7 +12,8 @@ import { IGenericDataResponse } from '../models/generic-data.response';
 export class ResponseInterceptor implements NestInterceptor {
   intercept(_: ExecutionContext, next: CallHandler) {
     return next.handle().pipe(
-      map((data: unknown): IGenericDataResponse<unknown> => ({
+      // files are sent as is
+      map((data: unknown): IGenericDataResponse<unknown> | StreamableFile => (data instanceof StreamableFile ? data : {
         status: true,
         data,
       })),
