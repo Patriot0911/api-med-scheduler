@@ -186,6 +186,7 @@ canManageRole(A, R) = rank(A) > R.rolePriority ∧ (isAdmin(A) ∨ R.permissions
 | `LessonsService` / `LessonsGroupsService` | Логіка **без перевірок доступу**: CRUD, `buildLessonsQuery`, `getPage` / `getList`, серії. Адмін-контролери викликають їх напряму |
 | `ManagedLessonsService` / `ManagedLessonGroupsService` | Домен викладачів: спершу правила, потім базові сервіси, і `canEdit` перераховується для actor-а |
 | `MyLessonsService` | `/lessons/my`: базовий запит + `applyScope` |
+| `StatsService` (модуль `stats`) | `/stats/overview`: персональні лічильники — `applyScope` окремо для `teaching` і `studying`, загальні — без правил доступу |
 | `LessonsExportDataService` / `LessonExportsService` (модуль `lesson-exports`) | Джерело занять експорту визначає ендпоінт: `department` — базовий запит + `applyScope(department)`, `admin` — базовий запит без правил видимості. Хто може експортувати в домені викладачів — `LessonAccessService.assertCanExport`; адмін-ендпоінт — лише `PermissionsGuard`, без `LessonAccessService`. `LessonExportsService` — спільні для обох ендпоінтів перевірки, слоти, дедлайн і потік файлу у відповідь |
 
 Нова дія над заняттями: правило → `LessonAccessService`, логіка → `LessonsService`, зв'язка → `Managed*Service`, ендпоінт → контролер з `@LessonActor()`. Адмін-варіант — в `admin-*.controller.ts` поверх базового сервісу.
@@ -241,6 +242,33 @@ canManageRole(A, R) = rank(A) > R.rolePriority ∧ (isAdmin(A) ∨ R.permissions
 - **Preview** `POST /semesters/preview` `{ semesterId?, dateFrom, dateTo }` (200) нічого не змінює й повертає `{ overlaps, lessonsOutside, unassignedInside }`: `overlaps` — інші семестри (крім `semesterId`), що перетинаються з періодом; `lessonsOutside` — лише з `semesterId`: його заняття, чий день поза періодом (без `semesterId` — порожньо); `unassignedInside` — заняття без семестру, чий день у періоді. Вибірки — `{ items, count }`: перші 200 за `(date, id)` (`{ id, name, date, duration, lessonGroupName, studentGroups, semesterId }`, групи за назвою) і загальна кількість.
 - **Читання** — будь-хто з токеном: `GET /semesters` (`lessonsCount` — усі прив'язані заняття; сортування `dateFrom, id`; фільтри `dateFrom` / `dateTo` — семестри, що **перетинаються** з інтервалом; `search`, `page`, `pageSize` ≤ 100), `GET /semesters/:id`, `GET /semesters/current` (семестр, що містить сьогоднішній день у `SCHEDULE_TZ`, або `null`), словник `GET /dictionaries/semesters` (`{ id, name, dateFrom, dateTo }[]` за `dateFrom`). Зміни й preview — лише `admin`.
 - Неіснуючий семестр на ендпоінтах семестрів — 404 `semester-not-found`; у полі `semesterId` заняття — 400 `semester-not-found`.
+
+## Статистика Overview
+
+Модуль `stats`, `GET /stats/overview` 🔑 — дані для карток домашньої сторінки (`/dashboard`). Доступ — `JwtAccessGuard` без `PermissionsGuard`: будь-який авторизований користувач; actor — `@LessonActor()`. Query `tz` — IANA-пояс (`@IsTimeZone`, ≤ 64 символи; невалідний — 400 `validation-failed`), дефолт — `SCHEDULE_TZ`, як в експорті.
+
+Відповідь `{ currentSemester, semesterLessons, studentGroups, personal: { teaching, studying } }`:
+
+| Поле | Що рахується |
+|---|---|
+| `currentSemester` | `SemestersService.getCurrent()` — той самий семестр, що `GET /semesters/current` (містить сьогодні в `SCHEDULE_TZ`, не в `tz`), або `null` |
+| `semesterLessons` | `COUNT` занять, **прив'язаних** до поточного семестру (`semester_id`), зокрема поза його межами — як `lessonsCount` у `GET /semesters`; `null`, якщо семестру немає |
+| `studentGroups` | `COUNT` усіх студентських груп |
+| `personal.teaching` | заняття, де я серед викладачів (`applyScope([teaching])`, як `GET /lessons/my?scope=teaching`); `null` без профілю викладача |
+| `personal.studying` | заняття моєї групи (`applyScope([studying])`, як `?scope=studying`); `null` без профілю студента або групи |
+
+Кожна роль — `{ nextLesson, weekLessons, todayLessons }`:
+
+- `nextLesson` — найближче заняття ролі з `date > now` (момент сервера), порядок `date, id`: `{ id, name, date, duration }` або `null`. Заняття без дати не враховуються.
+- `weekLessons` — заняття ролі в поточному ISO-тижні в `tz`: з понеділка 00:00 до наступного понеділка 00:00.
+- `todayLessons` — заняття ролі за поточну добу в `tz`.
+
+Правила:
+
+- **Видимість не враховується**: загальні лічильники — агрегати без деталей; персональні — мої заняття, які я й так бачу.
+- **Ролі рахуються окремо**: заняття, де я і викладач, і студент, потрапляє в обидві. Участь лише як завідувач кафедри (`department`) не рахується.
+- Межі тижня й доби рахуються в застосунку (dayjs, від календарних днів у `tz`, тож перехід на літній час не зсуває північ); інтервали напіввідкриті `[from, to)` і йдуть у SQL моментами часу, `tz` у Postgres не передається.
+- Модель розширюється сумісно (далі — `personal.teaching.teachingMinutes`); клієнт ігнорує невідомі поля.
 
 ## Помилки API
 
@@ -315,6 +343,8 @@ canManageRole(A, R) = rank(A) > R.rolePriority ∧ (isAdmin(A) ∨ R.permissions
 **admin/lessons/exports** — `POST /` (read/manage_lessons) → файл xlsx (потік) усіх занять. Див. [Експорт занять в Excel](#експорт-занять-в-excel)
 
 **admin/lessons-groups** — `GET /`, `GET /:id` (read/manage_lessons) · `POST /`, `POST with-lessons`, `POST /:groupId/lessons`, `POST generate-series`, `PUT /:id`, `DELETE /:id` (`?withLessons`), `PUT /:groupId/lessons/:lessonId`, `PUT /:groupId/lessons`, `POST /:groupId/lessons/remove` (manage_lessons)
+
+**stats** — `GET overview` 🔑 (`tz`) → лічильники карток Overview. Див. [Статистика Overview](#статистика-overview)
 
 **health** 🔓 — `GET /` (процес живий) · `GET ready` (є з'єднання з БД; інакше 500). Для Docker HEALTHCHECK і deploy-скрипта
 

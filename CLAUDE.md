@@ -62,6 +62,7 @@ src/
   modules/
     auth/  users/  roles/  departments/  student-groups/  semester/  lesson/  dictionaries/  health/
     lesson-exports/        # експорт занять в Excel: POST → потік xlsx у відповідь, без зберігання файлів
+    stats/                 # GET /stats/overview: лічильники карток Overview (загальні + персональні за ролями)
 ```
 
 ## Відомі пастки
