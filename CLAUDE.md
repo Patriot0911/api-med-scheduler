@@ -43,8 +43,8 @@ npm run seed:run                # build + створити роль Admin і к�
 
 ```
 src/
-  main.ts                  # CORS, Swagger, глобальні ResponseInterceptor / AllExceptionsFilter / ValidationPipe
-  app.module.ts            # ConfigModule (global) + TypeORM (autoLoadEntities, migrationsRun) + модулі
+  main.ts                  # CORS, trust proxy, Swagger, глобальні ResponseInterceptor / AllExceptionsFilter / ValidationPipe
+  app.module.ts            # ConfigModule (global) + TypeORM (autoLoadEntities, migrationsRun) + ThrottlerModule (іменовані, не глобальні) + модулі
   config/                  # registerAs('app' | 'database' | 'auth' | 'features' | 'exports'), експорт через index.ts
   database/
     data-source.ts         # DataSource для CLI TypeORM (читає .env через dotenv)

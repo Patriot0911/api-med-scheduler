@@ -19,6 +19,7 @@ import { EditMeDto } from '../dto/edit-me.dto';
 import { ChangePasswordDto } from '../dto/change-password.dto';
 import { PasswordResetService } from 'src/modules/users/services/password-reset.service';
 import { CurrentUser } from '../decorator/current-user.decorator';
+import { PasswordResetThrottlerGuard } from '../guards/password-reset-throttler.guard';
 
 @ApiTags('Auth')
 @Controller('api/auth')
@@ -81,6 +82,7 @@ export class AuthController {
   }
 
   @Post('reset-password')
+  @UseGuards(PasswordResetThrottlerGuard)
   async resetPassword(@Body() data: ResetPasswordDto): Promise<boolean> {
     return await this.passwordResetService.resetPassword(data.token, data.newPassword);
   }

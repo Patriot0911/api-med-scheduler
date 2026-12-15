@@ -1,6 +1,6 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { IsNull, Repository } from 'typeorm';
+import { IsNull, Raw, Repository } from 'typeorm';
 import { ConfigService } from '@nestjs/config';
 import { randomBytes } from 'crypto';
 import { UserEntity } from '../entities/user.entity';
@@ -70,13 +70,19 @@ export class PasswordResetService {
     }
 
     const hashedPassword = await this.passwordService.hash(newPassword);
-    await this.usersRepository.update(
-      { id: resetToken.userId, },
-      { password: hashedPassword, refreshToken: null, },
-    );
+    await this.passwordResetTokensRepository.manager.transaction(async (manager) => {
+      // conditional update so that concurrent requests with the same token consume it only once
+      const consumed = await manager.update(
+        PasswordResetTokenEntity,
+        { id: resetToken.id, usedAt: IsNull(), expiresAt: Raw((column) => `${column} > now()`), },
+        { usedAt: () => 'now()', },
+      );
+      if (consumed.affected !== 1) {
+        throw new BadRequestException('Invalid or expired token');
+      }
 
-    resetToken.usedAt = new Date();
-    await this.passwordResetTokensRepository.save(resetToken);
+      await manager.update(UserEntity, { id: resetToken.userId, }, { password: hashedPassword, refreshToken: null, });
+    });
 
     return true;
   }

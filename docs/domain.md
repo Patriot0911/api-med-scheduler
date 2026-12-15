@@ -87,7 +87,12 @@ canManageRole(A, R) = rank(A) > R.rolePriority ∧ (isAdmin(A) ∨ R.permissions
 - `POST /auth/refresh` з `Authorization: Bearer <refreshToken>`: токен звіряється з хешем у `users.refreshToken`, видається нова пара (ротація). Один активний refresh на користувача: новий логін розлогінює інші сесії.
 - `POST /auth/logout` з `Authorization: Bearer <refreshToken>` (як refresh, а не access) обнуляє `refreshToken`. Так фронт завершує й неактивні збережені акаунти, для яких у нього немає access-токена; застарілий refresh дає 401 і не зачіпає новішу сесію.
 - `PUT /auth/me` — зміна email вимагає `currentPassword` (email — це логін). `PUT /auth/me/password` завжди вимагає поточний пароль.
-- Скидання пароля без пошти: адмін викликає `POST /users/:id/password-reset-token` і отримує `selector.validator` + `expiresAt`, передає користувачу, той викликає `POST /auth/reset-password`. Попередні невикористані токени видаляються; validator зберігається як argon2-хеш; успішне скидання обнуляє refresh-токен.
+- Скидання пароля без пошти: адмін викликає `POST /users/:id/password-reset-token` і отримує `selector.validator` + `expiresAt` (TTL `PASSWORD_RESET_TTL`, дефолт 24 год), передає користувачу посилання, той викликає `POST /auth/reset-password` `{ token, newPassword }`. Посилання будує фронт: `<origin>/reset-password?token=<selector.validator>` (той самий рядок — у QR). Попередні невикористані токени видаляються; validator зберігається як argon2-хеш.
+- `POST /auth/reset-password`: `token` ≤ 256 символів, `newPassword` 8–128. Токен споживається атомарно (SEC-013): в одній транзакції умовний `UPDATE … SET usedAt = now() WHERE id = … AND usedAt IS NULL AND expiresAt > now()` (змінено не рівно 1 рядок — 400) і оновлення пароля з обнуленням refresh-токена. Неіснуючий, використаний, прострочений і невалідний токен дають один і той самий `400 Invalid or expired token`.
+- Ліміт на `POST /auth/reset-password`: 30 запитів / 15 хв на IP клієнта (`req.ip`, IPv6 агрегується до /64), понад — 429. `PasswordResetThrottlerGuard` (модуль `auth`), константи — `auth.constants.ts`.
+- Адмін встановлює пароль: `PUT /users/:id/password` `{ password }` (8–128), `manage_users` + ієрархія (`assertCanManageUser`). В одній транзакції — новий хеш, обнулення refresh-токена й видалення невикористаних токенів скидання цього користувача. Access-токени лишаються чинними до кінця `JWT_ACCESS_TTL` (SEC-046).
+- Rate limit: `ThrottlerModule.forRoot` — в `app.module.ts`, не глобальний (без `APP_GUARD`), іменовані throttler-и `lesson-exports` і `password-reset`. Кожен guard (`UserThrottlerGuard`, `PasswordResetThrottlerGuard`) застосовує лише свій throttler, інші пропускає (SEC-045).
+- IP клієнта за reverse proxy: `TRUST_PROXY` — кількість проксі-хопів перед API → express `trust proxy` (SEC-042); ціле ≥ 0, дефолт `1` при `APP_ENV=production`, `0` поза ним, некоректне значення зупиняє старт. Проксі має виставляти `X-Forwarded-For`.
 - Адмін може створити користувача без пароля: генерується випадковий, і користувач задає свій через токен скидання.
 
 ## Кафедри
@@ -222,9 +227,9 @@ canManageRole(A, R) = rank(A) > R.rolePriority ∧ (isAdmin(A) ∨ R.permissions
 
 Усі шляхи з префіксом `/api`. 🔓 — без токена, 🔑 — лише токен, інакше — перелічені дозволи (`admin` проходить завжди). Зміни users і roles додатково перевіряються ієрархією ролей.
 
-**auth** — `POST login` 🔓 · `POST register` 🔓 (feature flag) · `POST refresh` (refresh-токен) · `POST logout` (refresh-токен) · `GET/PUT me` 🔑 · `PUT me/password` 🔑 · `POST reset-password` 🔓
+**auth** — `POST login` 🔓 · `POST register` 🔓 (feature flag) · `POST refresh` (refresh-токен) · `POST logout` (refresh-токен) · `GET/PUT me` 🔑 · `PUT me/password` 🔑 · `POST reset-password` 🔓 (30 / 15 хв на IP)
 
-**users** — `GET /`, `GET /:id` (read_users) · `POST /`, `PUT /:id`, `POST /:id/password-reset-token`, `POST|PUT|DELETE /:id/teacher`, `POST|PUT|DELETE /:id/student` (manage_users). `PUT` профілю = upsert. Фільтри списку: `search`, `roleIds[]`, `profiles[]` (`teacher` | `student` | `none`).
+**users** — `GET /`, `GET /:id` (read_users) · `POST /`, `PUT /:id`, `PUT /:id/password`, `POST /:id/password-reset-token`, `POST|PUT|DELETE /:id/teacher`, `POST|PUT|DELETE /:id/student` (manage_users). `PUT` профілю = upsert. Фільтри списку: `search`, `roleIds[]`, `profiles[]` (`teacher` | `student` | `none`).
 
 **roles** — CRUD `/roles` (manage_roles)
 
