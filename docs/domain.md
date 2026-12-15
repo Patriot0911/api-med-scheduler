@@ -247,13 +247,14 @@ canManageRole(A, R) = rank(A) > R.rolePriority ∧ (isAdmin(A) ∨ R.permissions
 
 Модуль `stats`, `GET /stats/overview` 🔑 — дані для карток домашньої сторінки (`/dashboard`). Доступ — `JwtAccessGuard` без `PermissionsGuard`: будь-який авторизований користувач; actor — `@LessonActor()`. Query `tz` — IANA-пояс (`@IsTimeZone`, ≤ 64 символи; невалідний — 400 `validation-failed`), дефолт — `SCHEDULE_TZ`, як в експорті.
 
-Відповідь `{ currentSemester, semesterLessons, studentGroups, personal: { teaching, studying } }`:
+Відповідь `{ currentSemester, semesterLessons, studentGroups, teachers, personal: { teaching, studying } }`:
 
 | Поле | Що рахується |
 |---|---|
 | `currentSemester` | `SemestersService.getCurrent()` — той самий семестр, що `GET /semesters/current` (містить сьогодні в `SCHEDULE_TZ`, не в `tz`), або `null` |
 | `semesterLessons` | `COUNT` занять, **прив'язаних** до поточного семестру (`semester_id`), зокрема поза його межами — як `lessonsCount` у `GET /semesters`; `null`, якщо семестру немає |
 | `studentGroups` | `COUNT` усіх студентських груп |
+| `teachers` | `COUNT` усіх профілів викладачів |
 | `personal.teaching` | заняття, де я серед викладачів (`applyScope([teaching])`, як `GET /lessons/my?scope=teaching`); `null` без профілю викладача |
 | `personal.studying` | заняття моєї групи (`applyScope([studying])`, як `?scope=studying`); `null` без профілю студента або групи |
 
@@ -263,12 +264,18 @@ canManageRole(A, R) = rank(A) > R.rolePriority ∧ (isAdmin(A) ∨ R.permissions
 - `weekLessons` — заняття ролі в поточному ISO-тижні в `tz`: з понеділка 00:00 до наступного понеділка 00:00.
 - `todayLessons` — заняття ролі за поточну добу в `tz`.
 
+Профіль ролі (дані віджета профілю, щоб клієнт не тягнув довідники):
+
+- `teaching` додає `departmentName` — назва кафедри викладача (`teachers.department_id`, не та, яку він очолює; `null` — без кафедри), `isHeadOfDepartment` — чи є він завідувачем (будь-якої кафедри), `completed: { month, year }` — проведені заняття, кожне `{ lessons, minutes }`.
+- `studying` додає `groupName`, `studyYear` (рядок довідника як є) групи студента, `isGroupMonitor` (`students.is_group_monitor`), `completed: { month, year }` — пройдені заняття, кожне `{ lessons }`.
+- **Проведене / пройдене** — заняття ролі (той самий `applyScope`), що вже закінчилось: `date + duration ≤ now` (той самий момент сервера, що й для `nextLesson`); без дати не враховуються. Період — поточний календарний місяць / рік у `tz` (`[1-ше число 00:00, 1-ше наступного місяця 00:00)`, `[1 січня 00:00, 1 січня наступного року 00:00)`), заняття відноситься до періоду за `date`. Семестр тут не використовується. `minutes` — сума `duration` (реальні хвилини), `lessons` / `minutes` — числа.
+
 Правила:
 
 - **Видимість не враховується**: загальні лічильники — агрегати без деталей; персональні — мої заняття, які я й так бачу.
 - **Ролі рахуються окремо**: заняття, де я і викладач, і студент, потрапляє в обидві. Участь лише як завідувач кафедри (`department`) не рахується.
-- Межі тижня й доби рахуються в застосунку (dayjs, від календарних днів у `tz`, тож перехід на літній час не зсуває північ); інтервали напіввідкриті `[from, to)` і йдуть у SQL моментами часу, `tz` у Postgres не передається.
-- Модель розширюється сумісно (далі — `personal.teaching.teachingMinutes`); клієнт ігнорує невідомі поля.
+- Межі тижня, доби, місяця й року рахуються в застосунку (dayjs, від календарних днів у `tz`, тож перехід на літній час не зсуває північ); інтервали напіввідкриті `[from, to)` і йдуть у SQL моментами часу, `tz` у Postgres не передається.
+- Модель розширюється сумісно; клієнт ігнорує невідомі поля.
 
 ## Помилки API
 
@@ -344,7 +351,7 @@ canManageRole(A, R) = rank(A) > R.rolePriority ∧ (isAdmin(A) ∨ R.permissions
 
 **admin/lessons-groups** — `GET /`, `GET /:id` (read/manage_lessons) · `POST /`, `POST with-lessons`, `POST /:groupId/lessons`, `POST generate-series`, `PUT /:id`, `DELETE /:id` (`?withLessons`), `PUT /:groupId/lessons/:lessonId`, `PUT /:groupId/lessons`, `POST /:groupId/lessons/remove` (manage_lessons)
 
-**stats** — `GET overview` 🔑 (`tz`) → лічильники карток Overview. Див. [Статистика Overview](#статистика-overview)
+**stats** — `GET overview` 🔑 (`tz`) → лічильники карток Overview, профіль ролей, проведені заняття за місяць / рік. Див. [Статистика Overview](#статистика-overview)
 
 **health** 🔓 — `GET /` (процес живий) · `GET ready` (є з'єднання з БД; інакше 500). Для Docker HEALTHCHECK і deploy-скрипта
 

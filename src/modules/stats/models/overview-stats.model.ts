@@ -13,12 +13,40 @@ export interface IOverviewPersonalStatsModel {
   todayLessons: number;
 };
 
+export interface ICompletedStatsModel {
+  lessons: number;
+};
+
+export interface ICompletedTeachingStatsModel extends ICompletedStatsModel {
+  minutes: number;
+};
+
+export interface IOverviewTeachingStatsModel extends IOverviewPersonalStatsModel {
+  departmentName: string | null;
+  isHeadOfDepartment: boolean;
+  completed: {
+    month: ICompletedTeachingStatsModel;
+    year: ICompletedTeachingStatsModel;
+  };
+};
+
+export interface IOverviewStudyingStatsModel extends IOverviewPersonalStatsModel {
+  groupName: string;
+  studyYear: string;
+  isGroupMonitor: boolean;
+  completed: {
+    month: ICompletedStatsModel;
+    year: ICompletedStatsModel;
+  };
+};
+
 export interface IOverviewStatsModel {
   currentSemester: ISemesterItemModel | null;
   semesterLessons: number | null;
   studentGroups: number;
+  teachers: number;
   personal: {
-    teaching: IOverviewPersonalStatsModel | null;
-    studying: IOverviewPersonalStatsModel | null;
+    teaching: IOverviewTeachingStatsModel | null;
+    studying: IOverviewStudyingStatsModel | null;
   };
 };
