@@ -18,6 +18,8 @@ import { ILessonGroupWithLessonsModel } from '../models/lesson-groups/lesson-gro
 import { ILessonItemModel } from '../models/lessons/lesson-item.model';
 import { AppBadRequestException } from 'src/shared/exceptions/app.exception';
 import { ErrorCode } from 'src/shared/models/error-code.enum';
+import { SemesterResolver } from 'src/modules/semester/services/semester-resolver.service';
+import { DEFAULT_SEMESTER_MODE, TSemesterMode } from 'src/modules/semester/models/semester-mode.model';
 
 const DAY_IN_MS = 24 * 60 * 60 * 1000;
 
@@ -41,6 +43,7 @@ export class LessonsGroupsService {
     private lessonsRepository: Repository<LessonEntity>,
     private readonly lessonGroupsMapper: LessonGroupsMapper,
     private readonly lessonsService: LessonsService,
+    private readonly semesterResolver: SemesterResolver,
   ) {}
 
   async getLessonGroupsDictionary(): Promise<ILessonGroupDictionaryItem[]> {
@@ -183,14 +186,15 @@ export class LessonsGroupsService {
       throw new AppBadRequestException(ErrorCode.LessonNotInGroup, 'Put the lesson into a group before repeating it');
     }
     const dates = this.resolveRecurrenceDates(baseLesson.date, 1, data);
+    const semesterIds = await this.resolveSemesterIds(dates, data.semesterMode, baseLesson.semesterId);
 
     const createdLessons: ILessonItemModel[] = [];
-    for (const date of dates) {
+    for (const [index, date,] of dates.entries()) {
       const createdLesson = await this.lessonsService.createLesson({
         name: baseLesson.name,
         date,
         duration: baseLesson.duration,
-        semesterId: baseLesson.semesterId!,
+        semesterId: semesterIds[index],
         lessonGroupId: baseLesson.lessonGroupId,
         departmentIds: baseLesson.lessonDepartments.map((lessonDepartment) => lessonDepartment.departmentId),
         note: baseLesson.note ?? undefined,
@@ -206,10 +210,10 @@ export class LessonsGroupsService {
 
   /** Everything is checked before the group is written, so a bad request leaves no half-made series */
   async createLessonGroupWithLessons(
-    { lessonGroup, lesson, dates, }: ICreateLessonGroupWithLessonsModel,
+    { lessonGroup, lesson, dates, semesterMode = DEFAULT_SEMESTER_MODE, }: ICreateLessonGroupWithLessonsModel,
     ownership: TLessonGroupOwnership = NO_OWNERSHIP,
   ): Promise<ILessonGroupWithLessonsModel> {
-    await this.lessonsService.assertLessonRefsExist(lesson);
+    await this.lessonsService.assertLessonRefsExist(this.withSemesterMode(lesson, semesterMode));
     const createdLessonGroup = await this.lessonGroupsRepository.save(this.lessonGroupsRepository.create({
       name: lessonGroup.name,
       note: lessonGroup.note,
@@ -217,26 +221,55 @@ export class LessonsGroupsService {
     }));
     return {
       lessonGroup: this.lessonGroupsMapper.entityToItem(createdLessonGroup),
-      lessons: await this.createLessonsAt(createdLessonGroup.id, lesson, dates),
+      lessons: await this.createLessonsAt(createdLessonGroup.id, lesson, dates, semesterMode),
     };
   }
 
-  async addLessonsToGroup(lessonGroupId: string, { lesson, dates, }: IAddLessonsToGroupModel): Promise<ILessonItemModel[]> {
+  async addLessonsToGroup(
+    lessonGroupId: string,
+    { lesson, dates, semesterMode = DEFAULT_SEMESTER_MODE, }: IAddLessonsToGroupModel,
+  ): Promise<ILessonItemModel[]> {
     await this.lessonGroupsRepository.findOneOrFail({ where: { id: lessonGroupId, }, });
-    await this.lessonsService.assertLessonRefsExist(lesson);
-    return await this.createLessonsAt(lessonGroupId, lesson, dates);
+    await this.lessonsService.assertLessonRefsExist(this.withSemesterMode(lesson, semesterMode));
+    return await this.createLessonsAt(lessonGroupId, lesson, dates, semesterMode);
   }
 
   /** One lesson per distinct date, in date order */
-  private async createLessonsAt(lessonGroupId: string, lesson: TLessonTemplateModel, dates: Date[]): Promise<ILessonItemModel[]> {
+  private async createLessonsAt(
+    lessonGroupId: string,
+    lesson: TLessonTemplateModel,
+    dates: Date[],
+    semesterMode: TSemesterMode,
+  ): Promise<ILessonItemModel[]> {
     const lessonDates = [...new Set(dates.map((date) => date.getTime())),]
       .sort((a, b) => a - b)
       .map((time) => new Date(time));
+    const semesterIds = await this.resolveSemesterIds(lessonDates, semesterMode, lesson.semesterId);
     const lessons: ILessonItemModel[] = [];
-    for (const date of lessonDates) {
-      lessons.push(await this.lessonsService.createLesson({ ...lesson, date, lessonGroupId, }));
+    for (const [index, date,] of lessonDates.entries()) {
+      lessons.push(await this.lessonsService.createLesson({ ...lesson, date, lessonGroupId, semesterId: semesterIds[index], }));
     }
     return lessons;
+  }
+
+  /** Only the `fixed` mode uses lesson.semesterId, the other modes neither check nor apply it */
+  private withSemesterMode(lesson: TLessonTemplateModel, semesterMode: TSemesterMode): TLessonTemplateModel {
+    return semesterMode === 'fixed' ? lesson : { ...lesson, semesterId: null, };
+  }
+
+  private async resolveSemesterIds(
+    dates: Date[],
+    semesterMode: TSemesterMode = DEFAULT_SEMESTER_MODE,
+    fixedSemesterId: string | null | undefined,
+  ): Promise<(string | null)[]> {
+    switch (semesterMode) {
+      case 'none':
+        return dates.map(() => null);
+      case 'by-date':
+        return await this.semesterResolver.resolve(dates);
+      default:
+        return dates.map(() => fixedSemesterId ?? null);
+    }
   }
 
   private resolveRecurrenceDates(anchorDate: Date, startIndex: number, recurrence: IRecurrenceModel): Date[] {

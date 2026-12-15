@@ -23,6 +23,7 @@ paths:
 | `JWT_ACCESS_TTL`, `JWT_REFRESH_TTL`, `PASSWORD_RESET_TTL` | duration: seconds or a number with `s` / `m` / `h` / `d` (`15m`, `7d`), see `config/duration.ts`. An invalid value stops startup. Defaults: 900 / 604800 / 86400 |
 | `EXPORTS_MAX_LESSONS` | most lessons in one Excel export; more → 400. Default `20000` |
 | `EXPORTS_MAX_CONCURRENT` | Excel exports generated at once in the process; more → 503. Default `2`. An invalid value of either (not a positive integer) stops startup |
+| `SCHEDULE_TZ` | IANA time zone of the schedule: decides a lesson's calendar day for semesters (`by-date`, preview, attach, `current`) and is the default `tz` of Excel exports. Default `Europe/Kyiv`; only `UTC` or an IANA zone name (no offsets like `UTC+3` — PostgreSQL reads their sign inverted), anything else stops startup |
 | `FEATURE_REGISTER` | `'TRUE'` enables `POST /api/auth/register` |
 | `INIT_EMAIL`, `INIT_PASSWORD` | admin credentials for `seed:run` |
 

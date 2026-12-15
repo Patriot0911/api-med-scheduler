@@ -11,7 +11,6 @@ export const EXPORT_THROTTLER_NAME = 'lesson-exports';
 export const EXPORT_THROTTLE_LIMIT = 10;
 export const EXPORT_THROTTLE_TTL_MS = 60 * 1000;
 
-export const EXPORT_DEFAULT_TZ = 'Europe/Kyiv';
 export const EXPORT_DEFAULT_LOCALE: TExportLocale = 'uk';
 export const EXPORT_DEFAULT_COLUMNS = Object.values(LessonExportColumn)
   .filter((column) => column !== LessonExportColumn.VISIBILITY);

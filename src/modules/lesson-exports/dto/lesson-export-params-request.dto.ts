@@ -19,8 +19,9 @@ import { ILessonExportParamsModel } from '../models/lesson-export-params.model';
 import { LessonExportColumn } from '../models/lesson-export-column.enum';
 import { EXPORT_LOCALES } from '../models/export-locale.model';
 import type { TExportLocale } from '../models/export-locale.model';
-import { EXPORT_DEFAULT_LOCALE, EXPORT_DEFAULT_TZ, EXPORT_MAX_PERIOD_DAYS } from '../lesson-exports.constants';
-import { IsPeriodEnd } from '../validators/export-period.validator';
+import { EXPORT_DEFAULT_LOCALE, EXPORT_MAX_PERIOD_DAYS } from '../lesson-exports.constants';
+import { IsPeriodEnd } from 'src/shared/validation/period-end.validator';
+import { DEFAULT_SCHEDULE_TZ } from 'src/config/schedule.config';
 
 const MAX_IDS = 100;
 
@@ -104,7 +105,7 @@ export class LessonExportParamsRequestDto implements ILessonExportParamsModel {
   @IsEnum(LessonExportColumn, { each: true, })
   columns?: LessonExportColumn[];
 
-  @ApiPropertyOptional({ default: EXPORT_DEFAULT_TZ, description: 'IANA time zone the dates and times are written in', })
+  @ApiPropertyOptional({ default: DEFAULT_SCHEDULE_TZ, description: 'IANA time zone the dates and times are written in; SCHEDULE_TZ by default', })
   @IsOptional()
   @IsString()
   @MaxLength(64)

@@ -20,6 +20,7 @@ import { StudentEntity } from '../users/entities/student.entity';
 import { DepartmentEntity } from '../departments/entities/department.entity';
 import { ManagedLessonsService } from './services/managed-lessons.service';
 import { ManagedLessonGroupsService } from './services/managed-lesson-groups.service';
+import { SemesterModule } from '../semester/semester.module';
 
 @Module({
   imports: [
@@ -33,6 +34,7 @@ import { ManagedLessonGroupsService } from './services/managed-lesson-groups.ser
       StudentEntity,
       DepartmentEntity,
     ]),
+    SemesterModule,
   ],
   controllers: [
     LessonsController,

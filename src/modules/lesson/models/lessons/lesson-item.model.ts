@@ -14,6 +14,7 @@ export interface ILessonItemModel {
   studentGroupIds: string[];
   // names for display, so clients (anonymous ones included) need no dictionaries
   lessonGroupName: string | null;
+  semesterName: string | null;
   departments: ILessonRefModel[];
   teachers: ILessonRefModel[];
   studentGroups: ILessonRefModel[];

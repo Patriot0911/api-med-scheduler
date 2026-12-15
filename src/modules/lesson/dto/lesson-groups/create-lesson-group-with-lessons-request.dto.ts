@@ -1,9 +1,11 @@
-import { ApiProperty, OmitType } from '@nestjs/swagger';
-import { ArrayMaxSize, ArrayMinSize, IsArray, IsDate, ValidateNested } from 'class-validator';
+import { ApiProperty, ApiPropertyOptional, OmitType } from '@nestjs/swagger';
+import { ArrayMaxSize, ArrayMinSize, IsArray, IsDate, IsIn, IsOptional, ValidateNested } from 'class-validator';
 import { Type } from 'class-transformer';
 import { IAddLessonsToGroupModel, ICreateLessonGroupWithLessonsModel } from '../../models/lesson-groups/create-lesson-group-with-lessons.model';
 import { CreateLessonRequestDto } from '../lessons/create-lesson-request.dto';
 import { EditLessonGroupRequestDto } from './edit-lesson-group-request.dto';
+import { DEFAULT_SEMESTER_MODE, SEMESTER_MODES } from 'src/modules/semester/models/semester-mode.model';
+import type { TSemesterMode } from 'src/modules/semester/models/semester-mode.model';
 
 export class LessonTemplateRequestDto extends OmitType(CreateLessonRequestDto, ['date', 'lessonGroupId',] as const) {
 }
@@ -30,6 +32,15 @@ export class CreateLessonGroupWithLessonsRequestDto implements ICreateLessonGrou
   @Type(() => Date)
   @IsDate({ each: true, })
   dates: Date[];
+
+  @ApiPropertyOptional({
+    enum: SEMESTER_MODES,
+    default: DEFAULT_SEMESTER_MODE,
+    description: 'none — no semester; fixed — lesson.semesterId for every lesson; by-date — the semester covering the day of each date (SCHEDULE_TZ), or none',
+  })
+  @IsOptional()
+  @IsIn(SEMESTER_MODES)
+  semesterMode?: TSemesterMode;
 }
 
 export class AddLessonsToGroupRequestDto extends OmitType(CreateLessonGroupWithLessonsRequestDto, ['lessonGroup',] as const) implements IAddLessonsToGroupModel {

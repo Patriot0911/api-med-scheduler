@@ -18,7 +18,6 @@ import { ILessonExportParamsModel, TNormalizedLessonExportParams } from '../mode
 import {
   EXPORT_DEFAULT_COLUMNS,
   EXPORT_DEFAULT_LOCALE,
-  EXPORT_DEFAULT_TZ,
   EXPORT_GENERATION_DEADLINE_MS,
   XLSX_CONTENT_TYPE,
 } from '../lesson-exports.constants';
@@ -39,6 +38,7 @@ dayjs.extend(timezone);
 @Injectable()
 export class LessonExportsService {
   private readonly maxLessons: number;
+  private readonly defaultTz: string;
 
   constructor(
     private readonly lessonAccessService: LessonAccessService,
@@ -48,6 +48,7 @@ export class LessonExportsService {
     configService: ConfigService,
   ) {
     this.maxLessons = configService.getOrThrow<number>('exports.maxLessons');
+    this.defaultTz = configService.getOrThrow<string>('schedule.tz');
   }
 
   /** Teacher domain: the access rule decides first, then the scope fixes the source */
@@ -166,7 +167,7 @@ export class LessonExportsService {
       dateFrom, dateTo, search, teacherIds, studentGroupIds, groupTagIds, departmentIds, lessonGroupIds, withoutLessonGroup,
       semesterIds, visibility,
       columns: columns ?? EXPORT_DEFAULT_COLUMNS,
-      tz: tz ?? EXPORT_DEFAULT_TZ,
+      tz: tz ?? this.defaultTz,
       locale: locale ?? EXPORT_DEFAULT_LOCALE,
     };
   }
