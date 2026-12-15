@@ -1,4 +1,4 @@
-import { BadRequestException, Injectable } from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Brackets, FindOptionsRelations, In, Repository, SelectQueryBuilder } from 'typeorm';
 import { LessonEntity } from '../entities/lesson.entity';
@@ -17,6 +17,8 @@ import { StudentGroupLessonEntity } from '../entities/student-group-lesson.entit
 import { ILessonsFiltersModel } from '../models/lessons/lessons-filters.model';
 import { IPaginationFilters } from 'src/shared/models/pagination-filters.model';
 import { TeacherEntity } from 'src/modules/users/entities/teacher.entity';
+import { AppBadRequestException } from 'src/shared/exceptions/app.exception';
+import { ErrorCode } from 'src/shared/models/error-code.enum';
 
 // everything the mapper needs for the names in responses
 const ITEM_RELATIONS: FindOptionsRelations<LessonEntity> = {
@@ -155,7 +157,7 @@ export class LessonsService {
   async assertDepartmentsExist(departmentIds: string[]): Promise<string[]> {
     const ids = [...new Set(departmentIds),];
     if (ids.length > 0 && await this.departmentsRepository.count({ where: { id: In(ids), }, }) !== ids.length) {
-      throw new BadRequestException('Some of the lesson departments do not exist');
+      throw new AppBadRequestException(ErrorCode.DepartmentsNotFound, 'Some of the lesson departments do not exist', { field: 'departmentIds', });
     }
     return ids;
   }
@@ -170,11 +172,11 @@ export class LessonsService {
   async assertTeachersExist(teacherIds: string[]): Promise<string[]> {
     const ids = [...new Set(teacherIds),];
     if (ids.length === 0) {
-      throw new BadRequestException('A lesson needs at least one teacher');
+      throw new AppBadRequestException(ErrorCode.LessonTeacherRequired, 'A lesson needs at least one teacher', { field: 'teacherIds', });
     }
     const existingCount = await this.teachersRepository.count({ where: { id: In(ids), }, });
     if (existingCount !== ids.length) {
-      throw new BadRequestException('Some of the lesson teachers do not exist');
+      throw new AppBadRequestException(ErrorCode.TeachersNotFound, 'Some of the lesson teachers do not exist', { field: 'teacherIds', });
     }
     return ids;
   }

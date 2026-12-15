@@ -79,8 +79,8 @@ export class DepartmentsService {
 ```
 
 - Методи `async` з явним `Promise<IModel>`.
-- «Має існувати» — `findOneOrFail` (фільтр перетворює на 404 `Not found`); потрібне конкретне повідомлення — `findOne` + `NotFoundException('Lesson not found')`.
-- Порушення правила — `BadRequestException` (дані) / `ForbiddenException` (доступ) з англійським повідомленням для кінцевого користувача.
+- «Має існувати» — `findOneOrFail` (фільтр перетворює на 404 `Not found`); потрібне конкретне повідомлення — `findOne` + `AppNotFoundException(ErrorCode.LessonNotFound, 'Lesson not found')`.
+- Порушення правила — `AppBadRequestException` (дані) / `AppForbiddenException` (доступ) / `AppConflictException` (вже існує, 409) зі стабільним кодом `ErrorCode`, англійським повідомленням і `field`, якщо помилка стосується поля запиту. Клієнт перекладає за кодом; формат — `docs/domain.md`, «Помилки API».
 - Перевірки (`assert*`, `checkNameIsFree`) — до першого запису.
 - Кілька записів, що мають пройти разом, — `repository.manager.transaction(async (manager) => { ... })` з репозиторіями від `manager`.
 - Чужі entity, з якими працює сервіс, — у `TypeOrmModule.forFeature([...])` цього модуля, а не через імпорт чужого сервісу.
@@ -137,7 +137,7 @@ export class DepartmentsController {
 - [ ] Розкладка й імена файлів за розділом 1.
 - [ ] Для кожного DTO є інтерфейс у `models/`; сервіс працює з інтерфейсами.
 - [ ] Mapper перелічує поля явно, nullable → `null`.
-- [ ] Існування — `findOneOrFail` / власний `NotFoundException`; перевірки до запису; транзакція для групи записів.
+- [ ] Існування — `findOneOrFail` / власний `AppNotFoundException`; перевірки до запису; транзакція для групи записів.
 - [ ] Список: сортування, пошук `ILIKE` через параметр, `{ items, meta }`.
 - [ ] Контролер тонкий, `api/` у шляху, без ручної обгортки.
 - [ ] `docs/domain.md` (карта ендпоінтів) оновлено; контракт для фронту — `api-contract-change`.

@@ -1,10 +1,12 @@
-import { ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { UserEntity } from 'src/modules/users/entities/user.entity';
 import { Permission } from 'src/shared/models/permission.enum';
 import { RoleEntity } from '../entities/role.entity';
 import { IAuthorityModel } from '../models/authority.model';
+import { AppForbiddenException, AppNotFoundException } from 'src/shared/exceptions/app.exception';
+import { ErrorCode } from 'src/shared/models/error-code.enum';
 
 /** Rank of a user without roles: below any role, priority 0 included */
 export const NO_RANK = -1;
@@ -30,7 +32,7 @@ export class AuthorityService {
       relations: { roles: true, },
     });
     if (!user) {
-      throw new NotFoundException('User not found');
+      throw new AppNotFoundException(ErrorCode.UserNotFound, 'User not found');
     }
     return this.fromRoles(user.id, user.roles);
   }
@@ -56,13 +58,13 @@ export class AuthorityService {
 
   assertCanManageUser(actor: IAuthorityModel, target: Pick<IAuthorityModel, 'userId' | 'rank'>): void {
     if (!this.canManageUser(actor, target)) {
-      throw new ForbiddenException('You can only manage users ranked below you');
+      throw new AppForbiddenException(ErrorCode.UserRankForbidden, 'You can only manage users ranked below you');
     }
   }
 
   assertCanManageRoles(actor: IAuthorityModel, roles: TRoleAuthority[]): void {
     if (roles.some((role) => !this.canManageRole(actor, role))) {
-      throw new ForbiddenException('You can only manage roles ranked below you and holding only permissions you have');
+      throw new AppForbiddenException(ErrorCode.RoleRankForbidden, 'You can only manage roles ranked below you and holding only permissions you have');
     }
   }
 }

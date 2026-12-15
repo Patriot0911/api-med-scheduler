@@ -1,10 +1,6 @@
 import {
-  BadRequestException,
-  ForbiddenException,
-  HttpException,
   HttpStatus,
   Injectable,
-  ServiceUnavailableException,
   UnauthorizedException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
@@ -29,6 +25,8 @@ import {
 import { LessonsExportDataService } from './lessons-export-data.service';
 import { LessonsListRendererService } from './lessons-list-renderer.service';
 import { ExportSlotsService } from './export-slots.service';
+import { AppException, AppBadRequestException, AppForbiddenException } from 'src/shared/exceptions/app.exception';
+import { ErrorCode } from 'src/shared/models/error-code.enum';
 
 dayjs.extend(utc);
 dayjs.extend(timezone);
@@ -71,7 +69,7 @@ export class LessonExportsService {
       case LessonExportScope.DEPARTMENT:
         return { type: 'department', actor, };
       default:
-        throw new ForbiddenException('This export is not available');
+        throw new AppForbiddenException(ErrorCode.ExportNotAvailable, 'This export is not available');
     }
   }
 
@@ -102,9 +100,9 @@ export class LessonExportsService {
     if (!slot.acquired) {
       response.off('close', onClose);
       if (slot.reason === 'user_busy') {
-        throw new HttpException('An export is already in progress', HttpStatus.TOO_MANY_REQUESTS);
+        throw new AppException(HttpStatus.TOO_MANY_REQUESTS, ErrorCode.ExportInProgress, 'An export is already in progress');
       }
-      throw new ServiceUnavailableException('Too many exports in progress, try again later');
+      throw new AppException(HttpStatus.SERVICE_UNAVAILABLE, ErrorCode.ExportsBusy, 'Too many exports in progress, try again later');
     }
 
     const deadlineTimer = setTimeout(() => {
@@ -118,11 +116,13 @@ export class LessonExportsService {
         return;
       }
       if (deadlineExceeded) {
-        throw new ServiceUnavailableException('Export took too long, narrow the period or filters');
+        throw new AppException(HttpStatus.SERVICE_UNAVAILABLE, ErrorCode.ExportTimeout, 'Export took too long, narrow the period or filters');
       }
       if (lessonsCount > this.maxLessons) {
-        throw new BadRequestException(
+        throw new AppBadRequestException(
+          ErrorCode.ExportTooManyLessons,
           `Too many lessons to export: ${lessonsCount} (max ${this.maxLessons}); narrow the period or filters`,
+          { params: { count: lessonsCount, max: this.maxLessons, }, },
         );
       }
 

@@ -11,6 +11,6 @@ paths:
 - Cross-module imports are absolute from `src/` (`'src/modules/auth/guards/permission.guard'`), imports within a module are relative.
 - Service methods are `async` with an explicit `Promise<IModel>`; services accept and return interfaces from `models/`, not DTOs or entities.
 - No `any` in new code.
-- Nest exceptions (`BadRequestException`, `ForbiddenException`, `NotFoundException`) with an English end-user message that explains the rule.
+- Business errors — `AppException` subclasses (`src/shared/exceptions/app.exception.ts`) with an `ErrorCode` and an English message that explains the rule; pass `field` (DTO path) when the client can show the error next to a form field. A new code — in `ErrorCode` of both repos, the table in `docs/domain.md` and the frontend translations. Plain Nest exceptions only for 401 in auth strategies / guards.
 - "Must exist" → `findOneOrFail` (→ 404 `Not found`); a specific message → `findOne` + your own exception.
 - Check module names and import paths (`semester`, `lesson` are singular), do not guess.

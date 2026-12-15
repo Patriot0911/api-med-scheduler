@@ -1,4 +1,4 @@
-import { BadRequestException, ForbiddenException, Injectable } from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { LessonsGroupEntity } from '../entities/lessons-group.entity';
@@ -21,6 +21,8 @@ import { LessonAccessService } from './lesson-access.service';
 import { LessonGroupsMapper } from '../mappers/lesson-groups.mapper';
 import { ILessonGroupDictionaryItem } from '../models/lesson-groups/lesson-group-dictionary-item.model';
 import { ManagedLessonsService } from './managed-lessons.service';
+import { AppBadRequestException, AppForbiddenException } from 'src/shared/exceptions/app.exception';
+import { ErrorCode } from 'src/shared/models/error-code.enum';
 
 /** Lesson groups in the teacher domain: LessonsGroupsService behind the rules of LessonAccessService */
 @Injectable()
@@ -119,7 +121,7 @@ export class ManagedLessonGroupsService {
     const taughtQb = this.lessonsRepository.createQueryBuilder('ls').where('ls.id IN (:...ids)', { ids, });
     const taughtCount = await this.lessonAccessService.applyScope(taughtQb, actor, [LessonScope.TEACHING,]).getCount();
     if (taughtCount !== ids.length) {
-      throw new ForbiddenException('You can add to the group only existing lessons you teach');
+      throw new AppForbiddenException(ErrorCode.LessonsNotTaught, 'You can add to the group only existing lessons you teach', { field: 'lessonIds', });
     }
     return await this.lessonsGroupsService.assignLessonsToGroup(lessonGroupId, ids);
   }
@@ -132,7 +134,7 @@ export class ManagedLessonGroupsService {
   async generateLessonSeries(data: IGenerateLessonSeriesModel, actor: ILessonActorModel): Promise<ILessonItemModel[]> {
     const baseLesson = await this.managedLessonsService.getEditableLessonOrFail(data.baseLessonId, actor);
     if (!baseLesson.lessonGroupId) {
-      throw new BadRequestException('Put the lesson into a group before repeating it');
+      throw new AppBadRequestException(ErrorCode.LessonNotInGroup, 'Put the lesson into a group before repeating it');
     }
     this.lessonAccessService.assertCanUseGroup(actor, await this.findGroup(baseLesson.lessonGroupId));
     return await this.lessonsGroupsService.generateLessonSeries(data);

@@ -1,4 +1,4 @@
-import { BadRequestException, Injectable } from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { IsNull, Raw, Repository } from 'typeorm';
 import { ConfigService } from '@nestjs/config';
@@ -8,6 +8,8 @@ import { PasswordResetTokenEntity } from '../entities/password-reset-token.entit
 import { PasswordService } from 'src/modules/auth/services/password.service';
 import { IPasswordResetTokenModel } from '../models/password-reset-token.model';
 import { UsersService } from './users.service';
+import { AppBadRequestException } from 'src/shared/exceptions/app.exception';
+import { ErrorCode } from 'src/shared/models/error-code.enum';
 
 const TOKEN_SEPARATOR = '.';
 
@@ -54,19 +56,19 @@ export class PasswordResetService {
   async resetPassword(token: string, newPassword: string): Promise<boolean> {
     const [selector, validator,] = token.split(TOKEN_SEPARATOR);
     if (!selector || !validator) {
-      throw new BadRequestException('Invalid or expired token');
+      throw new AppBadRequestException(ErrorCode.ResetTokenInvalid, 'Invalid or expired token');
     }
 
     const resetToken = await this.passwordResetTokensRepository.findOne({
       where: { selector, },
     });
     if (!resetToken || resetToken.usedAt || resetToken.expiresAt.getTime() < Date.now()) {
-      throw new BadRequestException('Invalid or expired token');
+      throw new AppBadRequestException(ErrorCode.ResetTokenInvalid, 'Invalid or expired token');
     }
 
     const isValidToken = await this.passwordService.verify(resetToken.validatorHash, validator);
     if (!isValidToken) {
-      throw new BadRequestException('Invalid or expired token');
+      throw new AppBadRequestException(ErrorCode.ResetTokenInvalid, 'Invalid or expired token');
     }
 
     const hashedPassword = await this.passwordService.hash(newPassword);
@@ -78,7 +80,7 @@ export class PasswordResetService {
         { usedAt: () => 'now()', },
       );
       if (consumed.affected !== 1) {
-        throw new BadRequestException('Invalid or expired token');
+        throw new AppBadRequestException(ErrorCode.ResetTokenInvalid, 'Invalid or expired token');
       }
 
       await manager.update(UserEntity, { id: resetToken.userId, }, { password: hashedPassword, refreshToken: null, });

@@ -1,4 +1,4 @@
-import { BadRequestException, Injectable } from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Brackets, In, IsNull, Repository } from 'typeorm';
 import { UserEntity } from '../entities/user.entity';
@@ -27,6 +27,8 @@ import { IStudentProfileModel } from '../models/student-profile.model';
 import { ITeacherDictionaryItem } from '../models/teacher-dictionary-item.model';
 import { ISetUserPasswordModel } from '../models/set-user-password.model';
 import { randomBytes } from 'crypto';
+import { AppConflictException } from 'src/shared/exceptions/app.exception';
+import { ErrorCode } from 'src/shared/models/error-code.enum';
 
 /** Changes to another user's account and profiles follow the role hierarchy, see AuthorityService. */
 @Injectable()
@@ -128,7 +130,7 @@ export class UsersService {
       where: { email: data.email, },
     });
     if (existingUser) {
-      throw new BadRequestException('Email is already in use');
+      throw new AppConflictException(ErrorCode.EmailTaken, 'Email is already in use', { field: 'email', });
     }
 
     const roles = await this.findRoles(data.roleIds);
@@ -182,7 +184,7 @@ export class UsersService {
         where: { email: data.email, },
       });
       if (existingUser) {
-        throw new BadRequestException('Email is already in use');
+        throw new AppConflictException(ErrorCode.EmailTaken, 'Email is already in use', { field: 'email', });
       }
     }
 
@@ -332,7 +334,7 @@ export class UsersService {
       where: { userId, },
     });
     if (existingProfile) {
-      throw new BadRequestException('Teacher profile already exists for this user');
+      throw new AppConflictException(ErrorCode.TeacherProfileExists, 'Teacher profile already exists for this user');
     }
 
     if (data.departmentId) {
@@ -354,7 +356,7 @@ export class UsersService {
       where: { userId, },
     });
     if (existingProfile) {
-      throw new BadRequestException('Student profile already exists for this user');
+      throw new AppConflictException(ErrorCode.StudentProfileExists, 'Student profile already exists for this user');
     }
 
     if (data.studentGroupId) {

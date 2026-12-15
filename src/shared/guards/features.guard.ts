@@ -1,7 +1,9 @@
-import { CanActivate, ExecutionContext, ForbiddenException, Injectable } from '@nestjs/common';
+import { CanActivate, ExecutionContext, Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Reflector } from '@nestjs/core';
 import { FEATURE_KEY } from '../decorator/features.decorator';
+import { AppForbiddenException } from '../exceptions/app.exception';
+import { ErrorCode } from '../models/error-code.enum';
 
 @Injectable()
 export class FeatureGuard implements CanActivate {
@@ -21,7 +23,7 @@ export class FeatureGuard implements CanActivate {
     const enabled = this.configService.get<boolean>(`features.${feature}`);
 
     if (!enabled) {
-      throw new ForbiddenException(`Feature "${feature}" is disabled`);
+      throw new AppForbiddenException(ErrorCode.FeatureDisabled, `Feature "${feature}" is disabled`, { params: { feature, }, });
     }
 
     return true;
