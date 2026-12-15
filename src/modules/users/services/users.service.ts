@@ -1,9 +1,10 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Brackets, In, Repository } from 'typeorm';
+import { Brackets, In, IsNull, Repository } from 'typeorm';
 import { UserEntity } from '../entities/user.entity';
 import { TeacherEntity } from '../entities/teacher.entity';
 import { StudentEntity } from '../entities/student.entity';
+import { PasswordResetTokenEntity } from '../entities/password-reset-token.entity';
 import { RoleEntity } from 'src/modules/roles/entities/role.entity';
 import { StudentGroupEntity } from 'src/modules/student-groups/entities/student-group.entity';
 import { DepartmentEntity } from 'src/modules/departments/entities/department.entity';
@@ -24,6 +25,7 @@ import { IEditTeacherProfileModel } from '../models/edit-teacher-profile.model';
 import { ITeacherProfileModel } from '../models/teacher-profile.model';
 import { IStudentProfileModel } from '../models/student-profile.model';
 import { ITeacherDictionaryItem } from '../models/teacher-dictionary-item.model';
+import { ISetUserPasswordModel } from '../models/set-user-password.model';
 import { randomBytes } from 'crypto';
 
 /** Changes to another user's account and profiles follow the role hierarchy, see AuthorityService. */
@@ -202,6 +204,19 @@ export class UsersService {
     await this.usersRepository.save(user);
 
     return this.getById(userId, actorId);
+  }
+
+  /** Also ends the user's sessions (refresh token) and revokes their unused reset links */
+  async setPassword(userId: string, data: ISetUserPasswordModel, actorId: string): Promise<boolean> {
+    await this.assertCanManageUser(actorId, userId);
+    const hashedPassword = await this.passwordService.hash(data.password);
+
+    await this.usersRepository.manager.transaction(async (manager) => {
+      await manager.update(UserEntity, { id: userId, }, { password: hashedPassword, refreshToken: null, });
+      await manager.delete(PasswordResetTokenEntity, { userId, usedAt: IsNull(), });
+    });
+
+    return true;
   }
 
   async createTeacherProfile(userId: string, data: ICreateTeacherProfileModel, actorId: string): Promise<ITeacherProfileModel> {

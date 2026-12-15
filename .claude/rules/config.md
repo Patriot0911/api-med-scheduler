@@ -16,6 +16,7 @@ paths:
 |---|---|
 | `APP_ENV`, `APP_PORT` | `production` disables Swagger and `synchronize` (the Docker image sets `production` itself) |
 | `CORS_ORIGINS` | allowed frontend origins, comma-separated (`https://medscheduler.com`); required in production, empty outside it = any origin. No cookies, `credentials` disabled |
+| `TRUST_PROXY` | number of reverse proxy hops in front of the API → express `trust proxy` (client IP for `req.ip` and the IP rate limit); an integer ≥ 0, never `true`. Default `1` with `APP_ENV=production`, `0` outside it; an invalid value stops startup |
 | `DB_HOST`, `DB_PORT`, `DB_USER`, `DB_PASSWORD`, `DB_NAME` | DB (used by both `docker-compose.yml` and the app) |
 | `DB_MIGRATIONS_RUN` | `'FALSE'` disables `migrationsRun` on start; in production migrations run in a separate container (`docker run <image> migrate`) |
 | `JWT_ACCESS_SECRET`, `JWT_REFRESH_SECRET` | token secrets; required with `APP_ENV=production` (the app will not start without them), default strings in dev |

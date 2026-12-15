@@ -57,3 +57,43 @@ docker compose run --rm api migrate:show
 # відкат на попередній образ (лише код — схема лишається новою, тому міграції expand / contract)
 API_TAG=sha-abc1234 docker compose up -d api
 ```
+
+## Вимоги до reverse proxy
+
+API рахує per-IP ліміти (зокрема `POST /api/auth/reset-password`) за IP клієнта з `X-Forwarded-For` і довіряє стільки хопам, скільки задано в `TRUST_PROXY` (у production за замовчуванням `1` — reverse proxy на хості) — SEC-042.
+
+- **`X-Forwarded-For` обов'язковий** на домені API. nginx: `proxy_set_header X-Forwarded-For $remote_addr;` (або `$proxy_add_x_forwarded_for`). Caddy `reverse_proxy` виставляє його сам.
+- **CDN перед хостом** (Cloudflare тощо) → `TRUST_PROXY=2` у `.env` і origin закритий для всіх, крім CDN (firewall / allowlist його IP). Без закритого origin клієнт підробить IP і обійде ліміти.
+- **Маскування `token` в access-лозі сайту** — посилання `/reset-password?token=…` містить секрет (SEC-043).
+
+  nginx (у `http {}`; `$request` не логувати — у ньому повний URI):
+
+  ```nginx
+  map $request_uri $masked_uri {
+      "~^(?<p>[^?]*\?(?:.*&)?token=)[^&]*(?<r>.*)$" "${p}***${r}";
+      default $request_uri;
+  }
+  map $http_referer $masked_referer {
+      "~^(?<p>.*[?&]token=)[^&]*(?<r>.*)$" "${p}***${r}";
+      default $http_referer;
+  }
+  log_format masked '$remote_addr - [$time_local] "$request_method $masked_uri $server_protocol" '
+                    '$status $body_bytes_sent "$masked_referer" "$http_user_agent"';
+  # у server {} сайту:
+  access_log /var/log/nginx/site.access.log masked;
+  ```
+
+  Caddy (≥ 2.8, у блоці сайту):
+
+  ```caddy
+  log {
+      format filter {
+          request>uri query {
+              replace token ***
+          }
+          request>headers>Referer regexp "token=[^&]*" "token=***"
+      }
+  }
+  ```
+
+- **Після деплою перевірити**, що ліміти рахуються окремо для різних клієнтів, а не на одну спільну IP шлюзу: вичерпати ліміт з однієї мережі (отримати `429`), тоді з іншої (напр., мобільний інтернет) запит має пройти без `429`. Якщо з другої мережі теж `429` — `X-Forwarded-For` не доходить або `TRUST_PROXY` замалий.

@@ -12,6 +12,7 @@ import { RolesModule } from '../roles/roles.module';
 import { RoleEntity } from '../roles/entities/role.entity';
 import { AuthMapper } from './mappers/auth.mapper';
 import { UsersModule } from '../users/users.module';
+import { PasswordResetThrottlerGuard } from './guards/password-reset-throttler.guard';
 
 @Module({
   imports: [
@@ -32,6 +33,7 @@ import { UsersModule } from '../users/users.module';
     JwtAccessStrategy,
     JwtRefreshStrategy,
     AuthMapper,
+    PasswordResetThrottlerGuard,
   ],
   exports: [],
 })

@@ -1,4 +1,4 @@
-import { Body, Controller, Delete, Get, Param, Post, Put, Query, UseGuards } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Param, ParseUUIDPipe, Post, Put, Query, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { JwtAccessGuard } from 'src/modules/auth/guards/access-refresh.guard';
 import { PermissionsGuard } from 'src/modules/auth/guards/permission.guard';
@@ -12,6 +12,7 @@ import { PasswordResetService } from '../services/password-reset.service';
 import { GetUsersRequestDto } from '../dto/get-users-request.dto';
 import { CreateUserRequestDto } from '../dto/create-user-request.dto';
 import { EditUserRequestDto } from '../dto/edit-user-request.dto';
+import { SetUserPasswordRequestDto } from '../dto/set-user-password-request.dto';
 import { CreateStudentProfileRequestDto } from '../dto/create-student-profile-request.dto';
 import { EditStudentProfileRequestDto } from '../dto/edit-student-profile-request.dto';
 import { CreateTeacherProfileRequestDto } from '../dto/create-teacher-profile-request.dto';
@@ -73,6 +74,18 @@ export class UsersController {
     @CurrentUser() { sub, }: IAccessTokenPayload,
   ): Promise<IUserItemModel> {
     return await this.usersService.editUser(userId, data, sub);
+  }
+
+  @Put(':userId/password')
+  @ApiBearerAuth()
+  @UseGuards(JwtAccessGuard, PermissionsGuard)
+  @Permissions(Permission.MANAGE_USERS)
+  async setPassword(
+    @Param('userId', ParseUUIDPipe) userId: string,
+    @Body() data: SetUserPasswordRequestDto,
+    @CurrentUser() { sub, }: IAccessTokenPayload,
+  ): Promise<boolean> {
+    return await this.usersService.setPassword(userId, data, sub);
   }
 
   @Post(':userId/password-reset-token')

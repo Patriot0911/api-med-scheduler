@@ -1,4 +1,5 @@
 import { NestFactory } from '@nestjs/core';
+import { NestExpressApplication } from '@nestjs/platform-express';
 import { AppModule } from './app.module';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import { ConfigService } from '@nestjs/config';
@@ -7,10 +8,12 @@ import { AllExceptionsFilter } from './shared/filters/exception.filter';
 import { ValidationPipe } from '@nestjs/common';
 
 async function bootstrap() {
-  const app = await NestFactory.create(AppModule);
+  const app = await NestFactory.create<NestExpressApplication>(AppModule);
   app.enableShutdownHooks();
 
   const configService = app.get(ConfigService);
+
+  app.set('trust proxy', configService.get<number>('app.trustProxy'));
 
   app.enableCors({
     origin: configService.get<string[] | true>('app.corsOrigins'),

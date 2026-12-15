@@ -1,0 +1,3 @@
+export const PASSWORD_RESET_THROTTLER_NAME = 'password-reset';
+export const PASSWORD_RESET_THROTTLE_LIMIT = 30;
+export const PASSWORD_RESET_THROTTLE_TTL_MS = 15 * 60 * 1000;
