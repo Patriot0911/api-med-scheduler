@@ -29,12 +29,13 @@ export class LessonEntity {
   @OneToMany(() => TeacherLessonEntity, (teacherLesson) => teacherLesson.lesson)
   teacherLessons: TeacherLessonEntity[];
 
-  @ManyToOne(() => SemesterEntity, (semester) => semester.lessons, { nullable: true, })
+  // an association, not derived from the date; deleting the semester keeps the lesson
+  @ManyToOne(() => SemesterEntity, (semester) => semester.lessons, { nullable: true, onDelete: 'SET NULL', })
   @JoinColumn({ name: 'semester_id', })
-  semester: SemesterEntity;
+  semester?: SemesterEntity | null;
 
-  @Column({ name: 'semester_id', nullable: true, })
-  semesterId?: string;
+  @Column({ name: 'semester_id', type: 'uuid', nullable: true, })
+  semesterId: string | null;
 
   // optional: a series or lessons that belong together; deleting the group keeps the lesson
   @ManyToOne(() => LessonsGroupEntity, (group) => group.lessons, { nullable: true, onDelete: 'SET NULL', })

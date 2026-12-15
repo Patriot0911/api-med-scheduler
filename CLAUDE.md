@@ -45,7 +45,7 @@ npm run seed:run                # build + створити роль Admin і к�
 src/
   main.ts                  # CORS, trust proxy, Swagger, глобальні ResponseInterceptor / AllExceptionsFilter / ValidationPipe
   app.module.ts            # ConfigModule (global) + TypeORM (autoLoadEntities, migrationsRun) + ThrottlerModule (іменовані, не глобальні) + модулі
-  config/                  # registerAs('app' | 'database' | 'auth' | 'features' | 'exports'), експорт через index.ts
+  config/                  # registerAs('app' | 'database' | 'auth' | 'features' | 'exports' | 'schedule'), експорт через index.ts
   database/
     data-source.ts         # DataSource для CLI TypeORM (читає .env через dotenv)
     migrations/            # <timestamp>-<kebab-name>.ts
@@ -66,6 +66,6 @@ src/
 
 ## Відомі пастки
 
-- Невалідний UUID у шляху (`/semesters/abc`) не проходить `ParseUUIDPipe` — доходить до Postgres, і фільтр перетворює помилку на 400 `bad-request`.
+- Невалідний UUID у шляху старих ендпоінтів без `ParseUUIDPipe` (`/admin/lessons-groups/abc`) — доходить до Postgres, і фільтр перетворює помилку на 400 `bad-request`.
 - `SeedAdmin.down()` видаляє `admin@example.com`, а не `INIT_EMAIL`.
 - Сутність `semester` і модуль `lesson` названі в однині, решта — у множині. Шляхи імпорту перевіряй, а не вгадуй.

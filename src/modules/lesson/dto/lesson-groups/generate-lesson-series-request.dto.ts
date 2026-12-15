@@ -1,7 +1,9 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { ArrayMaxSize, IsArray, IsDate, IsNumber, IsOptional, IsUUID, Max, Min } from 'class-validator';
+import { ArrayMaxSize, IsArray, IsDate, IsIn, IsNumber, IsOptional, IsUUID, Max, Min } from 'class-validator';
 import { Type } from 'class-transformer';
 import { IGenerateLessonSeriesModel } from '../../models/lesson-groups/generate-lesson-series.model';
+import { DEFAULT_SEMESTER_MODE, SEMESTER_MODES } from 'src/modules/semester/models/semester-mode.model';
+import type { TSemesterMode } from 'src/modules/semester/models/semester-mode.model';
 
 export class GenerateLessonSeriesRequestDto implements IGenerateLessonSeriesModel {
   @ApiProperty({ description: 'ID of the existing lesson to use as a template for the series', })
@@ -32,4 +34,13 @@ export class GenerateLessonSeriesRequestDto implements IGenerateLessonSeriesMode
   @Type(() => Date)
   @IsDate({ each: true, })
   dates?: Date[];
+
+  @ApiPropertyOptional({
+    enum: SEMESTER_MODES,
+    default: DEFAULT_SEMESTER_MODE,
+    description: 'none — no semester; fixed — the semester of the base lesson for every lesson; by-date — the semester covering the day of each date (SCHEDULE_TZ), or none',
+  })
+  @IsOptional()
+  @IsIn(SEMESTER_MODES)
+  semesterMode?: TSemesterMode;
 }

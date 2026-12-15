@@ -26,6 +26,7 @@ const ITEM_RELATIONS: FindOptionsRelations<LessonEntity> = {
   studentGroupLessons: { studentGroup: true, },
   lessonDepartments: { department: true, },
   lessonGroup: true,
+  semester: true,
 };
 
 /**
@@ -71,9 +72,10 @@ export class LessonsService {
     const lessonTeacherIds = await this.assertTeachersExist(teacherIds);
     const lessonDepartmentIds = await this.assertDepartmentsExist(departmentIds);
     await this.assertLessonGroupExists(data.lessonGroupId);
+    await this.assertSemesterExists(semesterId);
 
     const createdLesson = await this.lessonsRepository.save(
-      this.lessonsRepository.create({ ...data, semesterId: semesterId ?? undefined, }),
+      this.lessonsRepository.create({ ...data, semesterId: semesterId ?? null, }),
     );
 
     await this.teacherLessonRepository.insert(
@@ -98,6 +100,7 @@ export class LessonsService {
       where: { id: lessonId, },
     });
     await this.assertLessonGroupExists(data.lessonGroupId);
+    await this.assertSemesterExists(data.semesterId);
     Object.assign(lesson, data);
 
     if (teacherIds) {
@@ -148,8 +151,13 @@ export class LessonsService {
   async assertLessonRefsExist({ teacherIds, departmentIds = [], semesterId, }: Pick<ICreateLessonModel, 'teacherIds' | 'departmentIds' | 'semesterId'>): Promise<void> {
     await this.assertTeachersExist(teacherIds);
     await this.assertDepartmentsExist(departmentIds);
-    if (semesterId) {
-      await this.lessonsRepository.manager.getRepository(SemesterEntity).findOneOrFail({ where: { id: semesterId, }, });
+    await this.assertSemesterExists(semesterId);
+  }
+
+  /** Only existence: a lesson may belong to any semester, also outside its period */
+  async assertSemesterExists(semesterId: string | null | undefined): Promise<void> {
+    if (semesterId && !await this.lessonsRepository.manager.getRepository(SemesterEntity).existsBy({ id: semesterId, })) {
+      throw new AppBadRequestException(ErrorCode.SemesterNotFound, 'The semester does not exist', { field: 'semesterId', });
     }
   }
 

@@ -1,7 +1,8 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { IGetSemestersFiltersModel } from '../models/get-semesters-filters-model';
-import { IsDate, IsNumber, IsOptional, IsString, Max, Min } from 'class-validator';
+import { IsNumber, IsOptional, IsString, Max, MaxLength, Min } from 'class-validator';
 import { Type } from 'class-transformer';
+import { IsCalendarDay } from 'src/shared/validation/calendar-day.validator';
 
 export class GetSemestersRequestDto implements IGetSemestersFiltersModel {
   @ApiProperty({ required: false, default: 1, })
@@ -18,17 +19,18 @@ export class GetSemestersRequestDto implements IGetSemestersFiltersModel {
   pageSize: number;
 
   @IsOptional()
-  @IsDate()
-  @ApiPropertyOptional({ type: Date, description: 'Semesters from', })
-  dateFrom?: Date | undefined;
+  @IsCalendarDay()
+  @ApiPropertyOptional({ example: '2026-09-01', description: 'Semesters that end on or after this day', })
+  dateFrom?: string;
 
   @IsOptional()
-  @IsDate()
-  @ApiPropertyOptional({ type: Date, description: 'Semesters to', })
-  dateTo?: Date | undefined;
+  @IsCalendarDay()
+  @ApiPropertyOptional({ example: '2027-06-30', description: 'Semesters that start on or before this day', })
+  dateTo?: string;
 
   @IsOptional()
   @IsString()
-  @ApiPropertyOptional({ type: 'string', description: 'Search string', })
+  @MaxLength(100)
+  @ApiPropertyOptional({ type: 'string', maxLength: 100, description: 'Search string', })
   search?: string;
 }

@@ -1,6 +1,6 @@
 import { Module } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
-import { appConfig, authConfig, dbConfig, exportsConfig, featuresConfig } from './config';
+import { appConfig, authConfig, dbConfig, exportsConfig, featuresConfig, scheduleConfig } from './config';
 import { StudentGroupsModule } from './modules/student-groups/student-groups.module';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { ThrottlerModule } from '@nestjs/throttler';
@@ -34,7 +34,7 @@ import {
     HealthModule,
     ConfigModule.forRoot({
       isGlobal: true,
-      load: [appConfig, dbConfig, authConfig, featuresConfig, exportsConfig,],
+      load: [appConfig, dbConfig, authConfig, featuresConfig, exportsConfig, scheduleConfig,],
     }),
     // not global (no APP_GUARD): each throttler guard applies only its own named throttler
     ThrottlerModule.forRoot([

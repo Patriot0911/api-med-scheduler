@@ -28,9 +28,9 @@ PasswordResetToken ──> User
 | `DepartmentEntity` | `departments` | Кафедра. Унікальна назва. `headTeacherId` — завідувач, має бути викладачем цієї кафедри |
 | `StudentGroupEntity` | `student_groups` | Академічна група (`name`, `studyYear`) з тегами |
 | `GroupTagEntity` | `group_tags` | Мітка групи (форма навчання, спеціальність тощо) |
-| `SemesterEntity` | `semesters` | Навчальний період `dateFrom`–`dateTo` |
+| `SemesterEntity` | `semesters` | Навчальний період: дні `dateFrom`–`dateTo` включно (`date`, `YYYY-MM-DD`). Одночасно — щонайбільше один семестр, див. [Семестри](#семестри) |
 | `LessonsGroupEntity` | `lessons_group` | Серія або логічно пов'язані заняття («Анатомія, лекція»). Має творця-викладача і, за бажанням, кафедру. Заняттю група не обов'язкова; видалення групи лишає її заняття без групи (`ON DELETE SET NULL`) |
-| `LessonEntity` | `lessons` | Одне заняття: `date`, `duration` (хв, ≥5), `note`, `visibility`, `semesterId?`, `lessonGroupId?`. Окремого «перенесення» немає: щоб перенести заняття, редагують його `date` |
+| `LessonEntity` | `lessons` | Одне заняття: `date`, `duration` (хв, ≥5), `note`, `visibility`, `semesterId?` (асоціація; видалення семестру лишає заняття без семестру — `ON DELETE SET NULL`), `lessonGroupId?`. Окремого «перенесення» немає: щоб перенести заняття, редагують його `date` |
 | `LessonDepartmentEntity` | `lesson_departments` | Кафедри заняття (0..N). Завідувач кожної з них редагує заняття й бачить його |
 | `TeacherLessonEntity` | `teacher_lesson` | Викладачі заняття. Усі рівні: кожен може редагувати заняття |
 | `StudentGroupLessonEntity` | `student_group_lesson` | Групи, для яких проводиться заняття |
@@ -50,7 +50,7 @@ PasswordResetToken ──> User
 | `read_lessons` / `manage_lessons` | Адмін-панель занять (`/admin/lessons*`): перегляд / усі зміни. У домені викладачів дозволи не діють |
 | `read_comments`, `manage_comments` | Оголошені, але в коді поки не перевіряються |
 
-Семестри (CRUD) доступні лише `admin`.
+Семестри читає будь-хто з токеном, змінює лише `admin` (див. [Семестри](#семестри)).
 
 ## Ієрархія ролей
 
@@ -124,7 +124,7 @@ canManageRole(A, R) = rank(A) > R.rolePriority ∧ (isAdmin(A) ∨ R.permissions
 - кафедри (`departmentIds`, 0..N) — лише кафедри викладачів цього заняття (свою й співвикладачів), щоб заняття не можна було передати непов'язаній кафедрі та її завідувачу. Перевіряються лише **додані** кафедри: наявні лишаються, навіть якщо їхній викладач пішов із заняття. Адмін ставить будь-які (`LessonAccessService.assertCanAddLessonDepartments`);
 - співвикладачі можуть бути з будь-якої кафедри;
 - група занять **необов'язкова**: це зв'язка для серій і логічно пов'язаних занять, а не атрибут кожного заняття. `lessonGroupId` (якщо є) — група, яку автор може використати; `null` у `PATCH` виймає заняття з групи;
-- `semesterId` опційний.
+- `semesterId` опційний (`null` — без семестру); сервер перевіряє лише, що семестр існує (інакше 400 `semester-not-found`, `field: semesterId`). Відповідність дати заняття періоду семестру **не** перевіряється: заняття може належати семестру й поза його межами (додаткова сесія, перескладання).
 
 Інваріанти: у заняття завжди є хоча б один викладач, і всі вони існують (`LessonsService.assertTeachersExist`). Викладач може прибрати себе із заняття і після цього втрачає доступ.
 
@@ -139,7 +139,7 @@ canManageRole(A, R) = rank(A) > R.rolePriority ∧ (isAdmin(A) ∨ R.permissions
 
 Кожне заняття у відповіді має `canEdit` для поточного користувача (у адмін-панелі завжди `true`).
 
-Крім id (`teacherIds`, `studentGroupIds`, `departmentIds`, `lessonGroupId`) заняття у відповіді несе назви для показу: `teachers` / `studentGroups` / `departments` (`{ id, name }[]`), `lessonGroupName`. Тож клієнтам, зокрема анонімному `/schedule`, довідники не потрібні.
+Крім id (`teacherIds`, `studentGroupIds`, `departmentIds`, `lessonGroupId`) заняття у відповіді несе назви для показу: `teachers` / `studentGroups` / `departments` (`{ id, name }[]`), `lessonGroupName`, `semesterName`. Тож клієнтам, зокрема анонімному `/schedule`, довідники не потрібні.
 
 ### Мої заняття (`LessonScope`)
 
@@ -197,6 +197,11 @@ canManageRole(A, R) = rank(A) > R.rolePriority ∧ (isAdmin(A) ∨ R.permissions
 - `POST /lessons-groups/with-lessons` — нова група й заняття на кожну з дат: `{ lessonGroup: { name, note? }, lesson: <поля POST /lessons без date і lessonGroupId>, dates: Date[] (1–200) }`. Дати — готовий список: правило повторення (щодня, по днях тижня, раз на два тижні, вручну) будує клієнт, тож сервер створює рівно те, що користувач бачив у попередньому перегляді; дублікати відкидаються, заняття йдуть за датою. Ті самі правила, що й для одного заняття (автор серед викладачів, кафедри викладачів); усі посилання (викладачі, кафедри, семестр) перевіряються до запису групи. Автор — `createdByTeacherId` групи, кафедри в групи немає.
 - `POST /lessons-groups/:lessonGroupId/lessons` — заняття в **наявну** групу на кожну з дат: `{ lesson, dates }` (той самий формат без `lessonGroup`). Крім правил заняття, автор має могти використати групу (`canUseGroup`). `GET /lessons-groups/my` — групи, автор яких я (`{ id, name }[]` для вибору наявної групи у формі).
 - `POST /lessons-groups/generate-series` — копіює наявне заняття (`baseLessonId`) на нові дати: `dates[]` або `intervalDays` + `repeatCount` (нові заняття **після** базового). Копіюються викладачі, групи, кафедри, видимість. Базове заняття має бути в групі (інакше 400): серія живе в групі.
+- **Семестр занять серії** — `semesterMode` у корені body (поруч із `dates` / `lesson`; у `generate-series` — з `baseLessonId`), дефолт `fixed`:
+  - `none` — усі заняття без семестру;
+  - `fixed` — у всіх той самий семестр: `lesson.semesterId` (у `generate-series` — семестр базового заняття), `null` → без семестру;
+  - `by-date` — кожне заняття отримує семестр, що містить його день у `SCHEDULE_TZ`, або жодного. Семестри для всіх дат визначаються одним запитом (`SemesterResolver`).
+  У `none` і `by-date` `lesson.semesterId` ігнорується й не перевіряється.
 - Заняття створюються в циклі без транзакції; помилки вхідних даних відсікаються перевірками до запису, тож частину серії може лишити лише збій самої БД.
 - Обидва ендпоінти мають адмін-аналоги в `/admin/lessons-groups`.
 
@@ -222,6 +227,20 @@ canManageRole(A, R) = rank(A) > R.rolePriority ∧ (isAdmin(A) ∨ R.permissions
 - **Спільне для обох**: throttler (один лічильник на користувача для обох ендпоінтів), слоти, ліміт занять, дедлайн і потік.
 - **Порядок, усе до першого байта** (помилки — звичайний JSON): throttler 10 запитів / 60 с на користувача (429) → валідація (400) → доступ (403: `assertCanExport` або `PermissionsGuard`, в адмінці він іде ще до throttler-а) → якщо клієнт уже закрив з'єднання — нічого не робиться, слот не захоплюється → один експорт одночасно на користувача (вже є активний — 429 `export-in-progress`) → слот семафора `EXPORTS_MAX_CONCURRENT` (дефолт 2, немає вільного — 503) → `COUNT` тим самим запитом, понад `EXPORTS_MAX_LESSONS` (дефолт 20 000) — 400 → заголовки й потік (200).
 - **Генерація** — порціями по 500 за `(date, id)`; між порціями очікується `drain` відповіді. Обрив клієнта зупиняє читання з БД. Дедлайн 120 с стартує одразу після захоплення слоту й покриває `COUNT`: спрацював до заголовків — 503 JSON, після — з'єднання обривається, як і за будь-якої помилки після першого байта (JSON уже неможливий, SEC-026). Слот користувача й слот семафора звільняються завжди.
+
+## Семестри
+
+Модуль `semester`. Семестр — проміжок **календарних днів** `[dateFrom, dateTo]` включно (колонки `date`, в API — рядки `YYYY-MM-DD`). Період — щонайбільше 366 днів, `dateTo ≥ dateFrom` (`invalid-period`, `field: dateTo`, `params.maxDays`). Назва — 3–100 символів.
+
+- **Один семестр у момент часу.** Періоди семестрів не перетинаються; проміжки між ними (канікули) — звичайні дні без семестру. Сервіс перевіряє перетин до запису й віддає 409 `semester-overlap` з `params: { name, dateFrom, dateTo }` першого (за `dateFrom`) семестру, з яким перетин. Страховка від гонок — БД: `CHECK ("dateFrom" <= "dateTo")` і `EXCLUDE USING gist (daterange("dateFrom", "dateTo", '[]') WITH &&)` з назвою `semesters_no_overlap` (`DEFERRABLE INITIALLY IMMEDIATE`); порушення constraint-а — той самий 409, але без `params`.
+- **День заняття** — `lessons.date` у поясі розкладу `SCHEDULE_TZ` (дефолт `Europe/Kyiv`): `(date AT TIME ZONE tz)::date`. Заняття без `date` дня не мають: не потрапляють у preview, не прив'язуються через `attachLessons`, у `by-date` лишаються без семестру.
+- **Прив'язка заняття — асоціація**, а не похідна від дати: заняття може належати будь-якому семестру, зокрема поза його межами, або жодному. Зміна меж семестру прив'язані заняття не чіпає: вони лишаються прив'язаними, навіть опинившись поза періодом (попереджає клієнт через preview).
+- **`attachLessons`** у `POST` / `PUT /:id` — у тій самій транзакції, що й запис семестру, прив'язує заняття **без семестру**, чий день у (новому) періоді: `{ mode: 'all' }` — усі такі на момент запиту; `{ mode: 'selected', lessonIds }` (1–2000, унікальні UUID) — лише такі з переліку, решта мовчки пропускаються (дані змінились після preview). `attachedCount` — скільки прив'язано фактично.
+- **Видалення** відв'язує заняття (`semester_id = NULL`, FK `ON DELETE SET NULL`), вони лишаються в розкладі. Відповідь — `{ semester, detachedCount }`. Перелік прив'язаних занять для попередження клієнт бере з `GET /admin/lessons?semesterIds=<id>`.
+- **Пакетна зміна меж** `PUT /semesters/periods` `{ items: { id, dateFrom, dateTo }[] }` (1–10, унікальні `id`) — одна транзакція з `SET CONSTRAINTS semesters_no_overlap DEFERRED`: спершу оновлюються всі періоди, потім перевіряються перетини (між собою й з рештою) → 409 `semester-overlap` без `field` і відкат. Так сусіди зсувають спільну межу без проміжного перетину. Заняття не змінюються. Будь-який неіснуючий `id` — 404. Відповідь — оновлені семестри за `dateFrom`.
+- **Preview** `POST /semesters/preview` `{ semesterId?, dateFrom, dateTo }` (200) нічого не змінює й повертає `{ overlaps, lessonsOutside, unassignedInside }`: `overlaps` — інші семестри (крім `semesterId`), що перетинаються з періодом; `lessonsOutside` — лише з `semesterId`: його заняття, чий день поза періодом (без `semesterId` — порожньо); `unassignedInside` — заняття без семестру, чий день у періоді. Вибірки — `{ items, count }`: перші 200 за `(date, id)` (`{ id, name, date, duration, lessonGroupName, studentGroups, semesterId }`, групи за назвою) і загальна кількість.
+- **Читання** — будь-хто з токеном: `GET /semesters` (`lessonsCount` — усі прив'язані заняття; сортування `dateFrom, id`; фільтри `dateFrom` / `dateTo` — семестри, що **перетинаються** з інтервалом; `search`, `page`, `pageSize` ≤ 100), `GET /semesters/:id`, `GET /semesters/current` (семестр, що містить сьогоднішній день у `SCHEDULE_TZ`, або `null`), словник `GET /dictionaries/semesters` (`{ id, name, dateFrom, dateTo }[]` за `dateFrom`). Зміни й preview — лише `admin`.
+- Неіснуючий семестр на ендпоінтах семестрів — 404 `semester-not-found`; у полі `semesterId` заняття — 400 `semester-not-found`.
 
 ## Помилки API
 
@@ -258,6 +277,8 @@ canManageRole(A, R) = rank(A) > R.rolePriority ∧ (isAdmin(A) ∨ R.permissions
 | `lessons-not-found` | 400 | `lessonIds` |
 | `lessons-not-taught` | 403 | `lessonIds` |
 | `lesson-not-in-group`, `recurrence-invalid` | 400 | — |
+| `semester-not-found` | 404 (ендпоінти семестрів) · 400 (посилання із заняття) | 400 — `semesterId` |
+| `semester-overlap` | 409 | `dateFrom` (`POST` / `PUT /:id`; у `periods` — без поля); `params: { name, dateFrom, dateTo }` (без `params`, якщо спрацював constraint БД) |
 | `export-not-available`, `export-head-only` | 403 | — |
 | `export-in-progress` | 429 | — |
 | `exports-busy`, `export-timeout` | 503 | — |
@@ -281,7 +302,7 @@ canManageRole(A, R) = rank(A) > R.rolePriority ∧ (isAdmin(A) ∨ R.permissions
 
 **group-tags** — `GET /`, `GET /:id` (read_groups) · `POST`, `PUT /:id`, `DELETE /:id`, `GET|PUT|POST /:id/groups`, `DELETE /:id/groups/:groupId` (manage_groups)
 
-**semesters** — CRUD (admin)
+**semesters** — `GET /`, `GET current`, `GET /:id` 🔑 · `POST preview`, `POST /`, `PUT periods`, `PUT /:id`, `DELETE /:id` (admin). `POST` / `PUT /:id` → `{ semester, attachedCount }`, `DELETE` → `{ semester, detachedCount }`. Див. [Семестри](#семестри)
 
 **lessons** (домен викладачів) — `GET list`, `GET list/:id` 🔓/🔑 (з урахуванням видимості; фільтри й пагінація — див. [Фільтри списків занять](#фільтри-списків-занять)) · `GET my` 🔑 (`scope`, ті самі фільтри) · `POST /`, `PATCH /:id`, `DELETE /:id` 🔑 (вирішують правила `LessonAccessService`)
 
@@ -297,4 +318,4 @@ canManageRole(A, R) = rank(A) > R.rolePriority ∧ (isAdmin(A) ∨ R.permissions
 
 **health** 🔓 — `GET /` (процес живий) · `GET ready` (є з'єднання з БД; інакше 500). Для Docker HEALTHCHECK і deploy-скрипта
 
-**dictionaries** (`{ id, name }[]`) — `permissions`, `roles` (read_roles) · `group-tags`, `group`, `semesters`, `lesson-groups`, `teachers` (`{ id, name, departmentId }`), `departments` 🔑 (фільтри занять для всіх)
+**dictionaries** (`{ id, name }[]`) — `permissions`, `roles` (read_roles) · `group-tags`, `group`, `semesters` (`{ id, name, dateFrom, dateTo }` за `dateFrom`), `lesson-groups`, `teachers` (`{ id, name, departmentId }`), `departments` 🔑 (фільтри занять для всіх)
