@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { Not, Repository } from 'typeorm';
 import { RoleEntity } from '../entities/role.entity';
 import { ICreateRoleModel } from '../models/create-role.model';
 import { IEditRoleModel } from '../models/edit-role.model';
@@ -10,6 +10,8 @@ import { IGenericListPayloadResponse } from 'src/shared/models/generic-list-payl
 import { IRoleListItemModel } from '../models/role-list-item.model';
 import { IGetRolesFiltersModel } from '../models/get-roles-filters.model';
 import { AuthorityService } from './authority.service';
+import { AppConflictException } from 'src/shared/exceptions/app.exception';
+import { ErrorCode } from 'src/shared/models/error-code.enum';
 
 @Injectable()
 export class RolesService {
@@ -71,6 +73,7 @@ export class RolesService {
       rolePriority: roleData.rolePriority,
     });
     this.authorityService.assertCanManageRoles(actor, [newRole,]);
+    await this.checkNameIsFree(roleData.name);
 
     const createdRole = await this.rolesRepository.save(newRole);
     return this.rolesMapper.entityToItem(createdRole, true);
@@ -86,6 +89,7 @@ export class RolesService {
       rolePriority: roleData.rolePriority ?? currentRole.rolePriority,
     };
     this.authorityService.assertCanManageRoles(actor, [currentRole, nextRole,]);
+    await this.checkNameIsFree(roleData.name, roleId);
 
     const updatedRole = await this.rolesRepository.update(
       { id: roleId, },
@@ -106,5 +110,14 @@ export class RolesService {
 
     const removedRole = await this.rolesRepository.remove(role);
     return this.rolesMapper.entityToItem({ ...removedRole, id: roleId, }, true);
+  }
+
+  private async checkNameIsFree(name: string, excludeId?: string): Promise<void> {
+    const existing = await this.rolesRepository.findOne({
+      where: excludeId ? { name, id: Not(excludeId), } : { name, },
+    });
+    if (existing) {
+      throw new AppConflictException(ErrorCode.RoleNameTaken, 'Role with this name already exists', { field: 'name', });
+    }
   }
 }

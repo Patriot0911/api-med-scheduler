@@ -1,4 +1,4 @@
-import { BadRequestException, Injectable } from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { LessonsGroupEntity } from '../entities/lessons-group.entity';
 import { In, Repository, SelectQueryBuilder } from 'typeorm';
@@ -16,6 +16,8 @@ import { IGenerateLessonSeriesModel } from '../models/lesson-groups/generate-les
 import { IAddLessonsToGroupModel, ICreateLessonGroupWithLessonsModel, TLessonTemplateModel } from '../models/lesson-groups/create-lesson-group-with-lessons.model';
 import { ILessonGroupWithLessonsModel } from '../models/lesson-groups/lesson-group-with-lessons.model';
 import { ILessonItemModel } from '../models/lessons/lesson-item.model';
+import { AppBadRequestException } from 'src/shared/exceptions/app.exception';
+import { ErrorCode } from 'src/shared/models/error-code.enum';
 
 const DAY_IN_MS = 24 * 60 * 60 * 1000;
 
@@ -155,7 +157,7 @@ export class LessonsGroupsService {
     await this.lessonGroupsRepository.findOneOrFail({ where: { id: lessonGroupId, }, });
     const ids = [...new Set(lessonIds),];
     if (await this.lessonsRepository.count({ where: { id: In(ids), }, }) !== ids.length) {
-      throw new BadRequestException('Some of the lessons do not exist');
+      throw new AppBadRequestException(ErrorCode.LessonsNotFound, 'Some of the lessons do not exist', { field: 'lessonIds', });
     }
     await this.lessonsRepository.update({ id: In(ids), }, { lessonGroupId, });
     return ids.length;
@@ -178,7 +180,7 @@ export class LessonsGroupsService {
     });
 
     if (!baseLesson.lessonGroupId) {
-      throw new BadRequestException('Put the lesson into a group before repeating it');
+      throw new AppBadRequestException(ErrorCode.LessonNotInGroup, 'Put the lesson into a group before repeating it');
     }
     const dates = this.resolveRecurrenceDates(baseLesson.date, 1, data);
 
@@ -246,6 +248,6 @@ export class LessonsGroupsService {
         new Date(anchorDate.getTime() + (startIndex + index) * recurrence.intervalDays! * DAY_IN_MS),
       );
     }
-    throw new BadRequestException('Provide either `dates` or `intervalDays` together with `repeatCount`');
+    throw new AppBadRequestException(ErrorCode.RecurrenceInvalid, 'Provide either `dates` or `intervalDays` together with `repeatCount`');
   }
 }

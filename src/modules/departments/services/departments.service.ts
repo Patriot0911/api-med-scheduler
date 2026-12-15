@@ -1,4 +1,4 @@
-import { BadRequestException, Injectable } from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { In, Not, Repository } from 'typeorm';
 import { DepartmentEntity } from '../entities/department.entity';
@@ -13,6 +13,8 @@ import { IEditDepartmentModel } from '../models/edit-department.model';
 import { ISetDepartmentHeadModel } from '../models/set-department-head.model';
 import { ISetDepartmentTeachersModel } from '../models/set-department-teachers.model';
 import { TeacherEntity } from 'src/modules/users/entities/teacher.entity';
+import { AppBadRequestException, AppConflictException } from 'src/shared/exceptions/app.exception';
+import { ErrorCode } from 'src/shared/models/error-code.enum';
 
 @Injectable()
 export class DepartmentsService {
@@ -91,7 +93,7 @@ export class DepartmentsService {
         where: { id: data.teacherId, },
       });
       if (teacher.departmentId !== departmentId) {
-        throw new BadRequestException('The head must be a teacher of this department');
+        throw new AppBadRequestException(ErrorCode.DepartmentHeadNotMember, 'The head must be a teacher of this department', { field: 'teacherId', });
       }
     }
 
@@ -116,7 +118,7 @@ export class DepartmentsService {
           where: { id: In(teacherIds), },
         });
         if (foundCount !== teacherIds.length) {
-          throw new BadRequestException('Some teachers were not found');
+          throw new AppBadRequestException(ErrorCode.TeachersNotFound, 'Some teachers were not found', { field: 'teacherIds', });
         }
 
         // a head who moves to this department stops being the head of the previous one
@@ -164,7 +166,7 @@ export class DepartmentsService {
       where: excludeId ? { name, id: Not(excludeId), } : { name, },
     });
     if (existing) {
-      throw new BadRequestException('Department with this name already exists');
+      throw new AppConflictException(ErrorCode.DepartmentNameTaken, 'Department with this name already exists', { field: 'name', });
     }
   }
 }

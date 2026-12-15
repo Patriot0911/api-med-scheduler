@@ -1,4 +1,4 @@
-import { BadRequestException, Injectable, UnauthorizedException } from '@nestjs/common';
+import { Injectable, UnauthorizedException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { UserEntity } from 'src/modules/users/entities/user.entity';
 import { Repository } from 'typeorm';
@@ -18,6 +18,8 @@ import { AuthMapper } from '../mappers/auth.mapper';
 import { IAuthResponse } from '../models/auth-response.model';
 import { IEditMeModel } from '../models/edit-me.model';
 import { IChangePasswordModel } from '../models/change-password.model';
+import { AppBadRequestException, AppConflictException } from 'src/shared/exceptions/app.exception';
+import { ErrorCode } from 'src/shared/models/error-code.enum';
 
 @Injectable()
 export class AuthService {
@@ -50,12 +52,12 @@ export class AuthService {
       // the email is the login, so changing it is confirmed like a password change
       const isValidPassword = !!data.currentPassword
         && await this.passwordService.verify(userData.password, data.currentPassword);
-      if (!isValidPassword) throw new BadRequestException('Current password is incorrect');
+      if (!isValidPassword) throw new AppBadRequestException(ErrorCode.CurrentPasswordIncorrect, 'Current password is incorrect', { field: 'currentPassword', });
 
       const existingUser = await this.usersRepository.findOne({
         where: { email: data.email, },
       });
-      if (existingUser) throw new BadRequestException('Email is already in use');
+      if (existingUser) throw new AppConflictException(ErrorCode.EmailTaken, 'Email is already in use', { field: 'email', });
     }
 
     await this.usersRepository.update(
@@ -72,7 +74,7 @@ export class AuthService {
 
     // an open session alone is not enough to take over the account
     const isValidPassword = await this.passwordService.verify(userData.password, data.currentPassword);
-    if (!isValidPassword) throw new BadRequestException('Current password is incorrect');
+    if (!isValidPassword) throw new AppBadRequestException(ErrorCode.CurrentPasswordIncorrect, 'Current password is incorrect', { field: 'currentPassword', });
 
     const hashedPassword = await this.passwordService.hash(data.newPassword);
     await this.usersRepository.update({ id: userId, }, { password: hashedPassword, });
@@ -84,9 +86,9 @@ export class AuthService {
       where: { email: data.email, },
       relations: ['teacher', 'teacher.headedDepartment', 'student',],
     });
-    if (!userData) throw new BadRequestException('Invalid credentials');
+    if (!userData) throw new AppBadRequestException(ErrorCode.InvalidCredentials, 'Invalid credentials');
     const isValidPassword = await this.passwordService.verify(userData.password, data.password);
-    if (!isValidPassword) throw new BadRequestException('Invalid credentials');
+    if (!isValidPassword) throw new AppBadRequestException(ErrorCode.InvalidCredentials, 'Invalid credentials');
     const userRoles = await this.rolesRepository.find({
       where: {
         users: [
@@ -110,7 +112,7 @@ export class AuthService {
       where: { email: data.email, },
     });
     if (existingUser) {
-      throw new BadRequestException('Email is already in use');
+      throw new AppConflictException(ErrorCode.EmailTaken, 'Email is already in use', { field: 'email', });
     }
     const hashedPassword = await this.passwordService.hash(data.password);
     const newUser = this.usersRepository.create({

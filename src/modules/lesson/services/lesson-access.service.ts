@@ -1,4 +1,4 @@
-import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Brackets, In, Repository, SelectQueryBuilder } from 'typeorm';
 import { TeacherEntity } from 'src/modules/users/entities/teacher.entity';
@@ -12,6 +12,8 @@ import { LessonVisibility } from '../models/lesson-visibility.enum';
 import { LessonScope } from '../models/lesson-scope.enum';
 import { LessonExportKind } from 'src/modules/lesson-exports/models/lesson-export-kind.enum';
 import { LessonExportScope } from 'src/modules/lesson-exports/models/lesson-export-scope.enum';
+import { AppBadRequestException, AppForbiddenException, AppNotFoundException } from 'src/shared/exceptions/app.exception';
+import { ErrorCode } from 'src/shared/models/error-code.enum';
 
 /** What the access rules need to know about a lesson, from an entity or an item model alike */
 export interface ILessonAccessTarget {
@@ -149,42 +151,42 @@ export class LessonAccessService {
       case LessonExportKind.FILTERED_LIST:
         break;
       default:
-        throw new ForbiddenException('This export is not available');
+        throw new AppForbiddenException(ErrorCode.ExportNotAvailable, 'This export is not available');
     }
     switch (scope) {
       case LessonExportScope.DEPARTMENT:
         if (actor.headOfDepartmentId) {
           return;
         }
-        throw new ForbiddenException('Only the head of a department may export its lessons');
+        throw new AppForbiddenException(ErrorCode.ExportHeadOnly, 'Only the head of a department may export its lessons');
       default:
-        throw new ForbiddenException('This export is not available');
+        throw new AppForbiddenException(ErrorCode.ExportNotAvailable, 'This export is not available');
     }
   }
 
   /** Hidden lessons are reported as missing, not forbidden */
   assertCanSee(actor: ILessonActorModel, lesson: ILessonAccessTarget): void {
     if (!this.canSee(actor, lesson)) {
-      throw new NotFoundException('Lesson not found');
+      throw new AppNotFoundException(ErrorCode.LessonNotFound, 'Lesson not found');
     }
   }
 
   assertCanEdit(actor: ILessonActorModel, lesson: Pick<ILessonAccessTarget, 'departmentIds' | 'teacherIds'>): void {
     if (!this.canEdit(actor, lesson)) {
-      throw new ForbiddenException('Only the lesson teachers and the head of its department can edit the lesson');
+      throw new AppForbiddenException(ErrorCode.LessonEditForbidden, 'Only the lesson teachers and the head of its department can edit the lesson');
     }
   }
 
   assertIsTeacher(actor: ILessonActorModel): asserts actor is ILessonActorModel & { teacherId: string } {
     if (!actor.teacherId) {
-      throw new ForbiddenException('Only teachers can manage lessons');
+      throw new AppForbiddenException(ErrorCode.TeachersOnly, 'Only teachers can manage lessons');
     }
   }
 
   /** Whoever creates a lesson teaches it, the head of a department included */
   assertIsAuthorAmongTeachers(actor: ILessonActorModel & { teacherId: string }, teacherIds: string[]): void {
     if (!teacherIds.includes(actor.teacherId)) {
-      throw new BadRequestException('Add yourself to the lesson teachers');
+      throw new AppBadRequestException(ErrorCode.LessonAuthorNotTeacher, 'Add yourself to the lesson teachers', { field: 'teacherIds', });
     }
   }
 
@@ -199,7 +201,7 @@ export class LessonAccessService {
     const teachers = await this.teachersRepository.find({ where: { id: In(teacherIds), }, select: ['id', 'departmentId',], });
     const teacherDepartmentIds = new Set(teachers.map((teacher) => teacher.departmentId));
     if (addedDepartmentIds.some((departmentId) => !teacherDepartmentIds.has(departmentId))) {
-      throw new ForbiddenException('A lesson can belong only to the departments of its teachers');
+      throw new AppForbiddenException(ErrorCode.LessonDepartmentsForbidden, 'A lesson can belong only to the departments of its teachers', { field: 'departmentIds', });
     }
   }
 
@@ -209,7 +211,7 @@ export class LessonAccessService {
       return;
     }
     if (actor.departmentId !== departmentId) {
-      throw new ForbiddenException('You can only set your own department');
+      throw new AppForbiddenException(ErrorCode.OwnDepartmentOnly, 'You can only set your own department', { field: 'departmentId', });
     }
     await this.departmentsRepository.findOneOrFail({ where: { id: departmentId, }, });
   }
@@ -246,19 +248,19 @@ export class LessonAccessService {
 
   assertCanUseGroup(actor: ILessonActorModel, group: TLessonGroupOwnership): void {
     if (!this.canUseGroup(actor, group)) {
-      throw new ForbiddenException('You do not have access to this lesson group');
+      throw new AppForbiddenException(ErrorCode.LessonGroupForbidden, 'You do not have access to this lesson group');
     }
   }
 
   assertCanManageGroup(actor: ILessonActorModel, group: TLessonGroupOwnership): void {
     if (!this.canManageGroup(actor, group)) {
-      throw new ForbiddenException('You do not have access to manage this lesson group');
+      throw new AppForbiddenException(ErrorCode.LessonGroupManageForbidden, 'You do not have access to manage this lesson group');
     }
   }
 
   assertCanManageGroupLessons(actor: ILessonActorModel, group: TLessonGroupOwnership): void {
     if (!this.canManageGroupLessons(actor, group)) {
-      throw new ForbiddenException('Only the creator of the lesson group can add or take out its lessons');
+      throw new AppForbiddenException(ErrorCode.LessonGroupLessonsForbidden, 'Only the creator of the lesson group can add or take out its lessons');
     }
   }
 }

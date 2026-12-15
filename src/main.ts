@@ -6,6 +6,7 @@ import { ConfigService } from '@nestjs/config';
 import { ResponseInterceptor } from './shared/interceptors/response.interceptor';
 import { AllExceptionsFilter } from './shared/filters/exception.filter';
 import { ValidationPipe } from '@nestjs/common';
+import { validationExceptionFactory } from './shared/validation/validation-exception.factory';
 
 async function bootstrap() {
   const app = await NestFactory.create<NestExpressApplication>(AppModule);
@@ -39,6 +40,7 @@ async function bootstrap() {
     new ValidationPipe({
       transform: true,
       whitelist: true,
+      exceptionFactory: validationExceptionFactory,
     }),
   );
 

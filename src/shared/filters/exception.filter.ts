@@ -7,7 +7,29 @@ import {
   Logger,
 } from '@nestjs/common';
 import { Response } from 'express';
-import { EntityNotFoundError } from 'typeorm';
+import { EntityNotFoundError, QueryFailedError } from 'typeorm';
+import { ErrorCode } from '../models/error-code.enum';
+import { IApiErrorBody, IApiErrorResponse } from '../models/api-error.model';
+
+type TErrorResult = IApiErrorBody & { statusCode: number };
+
+const STATUS_CODES: Partial<Record<HttpStatus, ErrorCode>> = {
+  [HttpStatus.BAD_REQUEST]: ErrorCode.BadRequest,
+  [HttpStatus.UNAUTHORIZED]: ErrorCode.Unauthorized,
+  [HttpStatus.FORBIDDEN]: ErrorCode.Forbidden,
+  [HttpStatus.NOT_FOUND]: ErrorCode.NotFound,
+  [HttpStatus.CONFLICT]: ErrorCode.Conflict,
+  [HttpStatus.TOO_MANY_REQUESTS]: ErrorCode.TooManyRequests,
+  [HttpStatus.SERVICE_UNAVAILABLE]: ErrorCode.ServiceUnavailable,
+};
+
+const PG_UNIQUE_VIOLATION = '23505';
+const PG_FOREIGN_KEY_VIOLATION = '23503';
+const PG_INVALID_TEXT_REPRESENTATION = '22P02';
+
+const SERVER_ERROR_STATUS: number = HttpStatus.INTERNAL_SERVER_ERROR;
+
+const isErrorCode = (value: unknown): value is ErrorCode => Object.values(ErrorCode).includes(value as ErrorCode);
 
 @Catch()
 export class AllExceptionsFilter implements ExceptionFilter {
@@ -24,30 +46,53 @@ export class AllExceptionsFilter implements ExceptionFilter {
       return;
     }
 
-    const { status, message, } = this.toResponse(exception);
+    const { statusCode, ...body } = this.toResponse(exception);
+    if (statusCode >= SERVER_ERROR_STATUS) {
+      this.logger.error(exception instanceof Error ? exception.stack : String(exception));
+    }
 
-    response.status(status).json({
-      status: false,
-      message,
-    });
+    const payload: IApiErrorResponse = { status: false, statusCode, ...body, };
+    response.status(statusCode).json(payload);
   }
 
-  private toResponse(exception: unknown): { status: number; message: unknown } {
+  private toResponse(exception: unknown): TErrorResult {
     if (exception instanceof HttpException) {
-      const body = exception.getResponse();
-      const message = typeof body === 'object' && 'message' in body ? body.message : undefined;
-      return {
-        status: exception.getStatus(),
-        message: message || exception.message,
-      };
+      return this.fromHttpException(exception);
     }
     // findOneOrFail: its message lists the query, so it is not passed to the client
     if (exception instanceof EntityNotFoundError) {
-      return { status: HttpStatus.NOT_FOUND, message: 'Not found', };
+      return { statusCode: HttpStatus.NOT_FOUND, code: ErrorCode.NotFound, message: 'Not found', };
     }
+    // a safety net: services check uniqueness and references themselves; the database text is never sent
+    if (exception instanceof QueryFailedError) {
+      const pgCode = (exception.driverError as { code?: string } | undefined)?.code;
+      if (pgCode === PG_UNIQUE_VIOLATION || pgCode === PG_FOREIGN_KEY_VIOLATION) {
+        return { statusCode: HttpStatus.CONFLICT, code: ErrorCode.Conflict, message: 'The data conflicts with existing records', };
+      }
+      if (pgCode === PG_INVALID_TEXT_REPRESENTATION) {
+        return { statusCode: HttpStatus.BAD_REQUEST, code: ErrorCode.BadRequest, message: 'Invalid request parameter', };
+      }
+    }
+    return { statusCode: HttpStatus.INTERNAL_SERVER_ERROR, code: ErrorCode.InternalError, message: 'Internal server error', };
+  }
+
+  private fromHttpException(exception: HttpException): TErrorResult {
+    const statusCode = exception.getStatus();
+    const body = exception.getResponse();
+    const fallbackCode = STATUS_CODES[statusCode as HttpStatus]
+      ?? (statusCode >= SERVER_ERROR_STATUS ? ErrorCode.InternalError : ErrorCode.BadRequest);
+
+    if (typeof body !== 'object' || body === null) {
+      return { statusCode, code: fallbackCode, message: typeof body === 'string' ? body : exception.message, };
+    }
+
+    const { code, message, params, errors, } = body as Omit<Partial<IApiErrorBody>, 'code' | 'message'> & { code?: unknown; message?: unknown };
     return {
-      status: HttpStatus.INTERNAL_SERVER_ERROR,
-      message: (exception instanceof Error && exception.message) || 'Internal server error',
+      statusCode,
+      code: isErrorCode(code) ? code : fallbackCode,
+      message: Array.isArray(message) ? message.join('; ') : (typeof message === 'string' && message) || exception.message,
+      params,
+      errors,
     };
   }
 }

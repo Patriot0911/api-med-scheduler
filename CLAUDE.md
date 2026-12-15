@@ -54,9 +54,11 @@ src/
     decorator/             # @Feature(name)
     guards/                # FeatureGuard (вмикається через features.<name>)
     interceptors/          # обгортає відповідь у { status: true, data }
-    filters/               # будь-яка помилка → { status: false, message }
+    exceptions/            # AppException: помилка з ErrorCode (і полем)
+    validation/            # exceptionFactory ValidationPipe → errors[] з кодами
+    filters/               # будь-яка помилка → { status: false, statusCode, code, message, errors? }
     factories/             # @ApiGenericResponses({ [status]: Dto }) для Swagger
-    models/                # Permission enum, IPaginationFilters, IGenericListPayloadResponse
+    models/                # Permission, ErrorCode, IApiErrorResponse, IPaginationFilters, IGenericListPayloadResponse
   modules/
     auth/  users/  roles/  departments/  student-groups/  semester/  lesson/  dictionaries/  health/
     lesson-exports/        # експорт занять в Excel: POST → потік xlsx у відповідь, без зберігання файлів
@@ -64,6 +66,6 @@ src/
 
 ## Відомі пастки
 
-- Невалідний UUID у шляху (`/semesters/abc`) дає **500** з текстом помилки Postgres: параметри не проходять `ParseUUIDPipe`.
+- Невалідний UUID у шляху (`/semesters/abc`) не проходить `ParseUUIDPipe` — доходить до Postgres, і фільтр перетворює помилку на 400 `bad-request`.
 - `SeedAdmin.down()` видаляє `admin@example.com`, а не `INIT_EMAIL`.
 - Сутність `semester` і модуль `lesson` названі в однині, решта — у множині. Шляхи імпорту перевіряй, а не вгадуй.

@@ -220,8 +220,50 @@ canManageRole(A, R) = rank(A) > R.rolePriority ∧ (isAdmin(A) ∨ R.permissions
 
 - **Джерело визначає ендпоінт (+ `scope`)**, не клієнтські фільтри: фільтри `params` лише звужують його. Вид `filtered_list` — список із тими самими фільтрами, що й у відповідному `GET`; період `dateFrom`–`dateTo` обов'язковий (≤ 366 днів). Невідомий вид / scope — відмова (default-deny, SEC-029).
 - **Спільне для обох**: throttler (один лічильник на користувача для обох ендпоінтів), слоти, ліміт занять, дедлайн і потік.
-- **Порядок, усе до першого байта** (помилки — звичайний JSON): throttler 10 запитів / 60 с на користувача (429) → валідація (400) → доступ (403: `assertCanExport` або `PermissionsGuard`, в адмінці він іде ще до throttler-а) → якщо клієнт уже закрив з'єднання — нічого не робиться, слот не захоплюється → один експорт одночасно на користувача (вже є активний — 429 `An export is already in progress`) → слот семафора `EXPORTS_MAX_CONCURRENT` (дефолт 2, немає вільного — 503) → `COUNT` тим самим запитом, понад `EXPORTS_MAX_LESSONS` (дефолт 20 000) — 400 → заголовки й потік (200).
+- **Порядок, усе до першого байта** (помилки — звичайний JSON): throttler 10 запитів / 60 с на користувача (429) → валідація (400) → доступ (403: `assertCanExport` або `PermissionsGuard`, в адмінці він іде ще до throttler-а) → якщо клієнт уже закрив з'єднання — нічого не робиться, слот не захоплюється → один експорт одночасно на користувача (вже є активний — 429 `export-in-progress`) → слот семафора `EXPORTS_MAX_CONCURRENT` (дефолт 2, немає вільного — 503) → `COUNT` тим самим запитом, понад `EXPORTS_MAX_LESSONS` (дефолт 20 000) — 400 → заголовки й потік (200).
 - **Генерація** — порціями по 500 за `(date, id)`; між порціями очікується `drain` відповіді. Обрив клієнта зупиняє читання з БД. Дедлайн 120 с стартує одразу після захоплення слоту й покриває `COUNT`: спрацював до заголовків — 503 JSON, після — з'єднання обривається, як і за будь-якої помилки після першого байта (JSON уже неможливий, SEC-026). Слот користувача й слот семафора звільняються завжди.
+
+## Помилки API
+
+Будь-яка помилка — `{ status: false, statusCode, code, message, params?, errors? }` (`AllExceptionsFilter`, моделі — `src/shared/models/api-error.model.ts`).
+
+- `code` — значення `ErrorCode` (`src/shared/models/error-code.enum.ts`), kebab-case. **Текст для користувача складає фронт за кодом** (i18n); `message` — англійський fallback для невідомого коду й логів, завжди рядок.
+- `params` — підстановки для перекладу (`{ count, max }` у `export-too-many-lessons`).
+- `errors[]` — `{ field, code, message, params? }`: помилки валідації й бізнес-помилки, що стосуються поля. `field` — шлях у DTO через крапку, елементи масиву — індексом (`lesson.teacherIds`, `dates.2`). Перевірки, спільні для кількох ендпоінтів (вчителі й кафедри заняття), дають шлях відносно об'єкта заняття (`teacherIds`), навіть коли в DTO він вкладений (`lesson.teacherIds`).
+- **Валідація** (`validationExceptionFactory`) → 400 `validation-failed`, по одній помилці на поле. Коди: значення немає → `required`; `isEmail` → `invalid-email`; `maxLength` / `minLength` → `too-long` / `too-short` (`max` / `min`; `MinLength(1)` → `required`); `isUuid` → `invalid-id`; `isDate`, `isDateString` → `invalid-date`; `isPeriodEnd` → `invalid-period` (`maxDays`); `min` / `max` → `too-small` / `too-large`; `arrayMinSize` / `arrayMaxSize` → `too-few` / `too-many`; `arrayUnique` → `duplicates`; `isEnum`, `isIn` → `invalid-option`; решта → `invalid-value`.
+- **Бізнес-помилки** — `AppException` і підкласи (`AppBadRequestException`, `AppForbiddenException`, `AppNotFoundException`, `AppConflictException`), `field` — коли помилку можна показати біля поля. «Вже існує» — 409.
+- **Без коду** (`HttpException` Nest, throttler, 401 стратегій JWT) — код за статусом: `bad-request`, `unauthorized`, `forbidden`, `not-found`, `conflict`, `too-many-requests`, `service-unavailable`.
+- **Страховка БД**: `EntityNotFoundError` → 404 `not-found`; порушення unique / FK → 409 `conflict`; невалідний UUID / значення в запиті → 400 `bad-request`. Інше → 500 `internal-error` з `message: 'Internal server error'`; деталі винятку — лише в лог.
+
+| Код | Статус | `field` |
+|---|---|---|
+| `invalid-credentials` | 400 | — (свідомо без поля) |
+| `current-password-incorrect` | 400 | `currentPassword` |
+| `email-taken` | 409 | `email` |
+| `reset-token-invalid` | 400 | — |
+| `feature-disabled` | 403 | — (`params.feature`) |
+| `user-not-found` | 404 | — |
+| `user-rank-forbidden`, `role-rank-forbidden` | 403 | — |
+| `role-name-taken`, `department-name-taken` | 409 | `name` |
+| `teacher-profile-exists`, `student-profile-exists` | 409 | — |
+| `department-head-not-member` | 400 | `teacherId` |
+| `teachers-not-found` | 400 | `teacherIds` |
+| `departments-not-found` | 400 | `departmentIds` |
+| `lesson-not-found` | 404 | — |
+| `lesson-edit-forbidden`, `teachers-only` | 403 | — |
+| `lesson-author-not-teacher`, `lesson-teacher-required` | 400 | `teacherIds` |
+| `lesson-departments-forbidden` | 403 | `departmentIds` |
+| `own-department-only` | 403 | `departmentId` |
+| `lesson-group-forbidden`, `lesson-group-manage-forbidden`, `lesson-group-lessons-forbidden` | 403 | — |
+| `lessons-not-found` | 400 | `lessonIds` |
+| `lessons-not-taught` | 403 | `lessonIds` |
+| `lesson-not-in-group`, `recurrence-invalid` | 400 | — |
+| `export-not-available`, `export-head-only` | 403 | — |
+| `export-in-progress` | 429 | — |
+| `exports-busy`, `export-timeout` | 503 | — |
+| `export-too-many-lessons` | 400 | — (`params.count`, `params.max`) |
+
+Новий код — значення в `ErrorCode` тут і на фронті (`src/interfaces/shared/error-code.ts`) + переклад `errors.codes.<code>` в обох мовах фронту.
 
 ## Карта ендпоінтів
 

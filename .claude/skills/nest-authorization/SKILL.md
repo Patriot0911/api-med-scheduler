@@ -42,7 +42,7 @@ export class AuthorityService {
   async getAuthority(userId: string): Promise<IAuthorityModel> { /* ролі з БД */ }
   canManageUser(actor: IAuthorityModel, target: Pick<IAuthorityModel, 'userId' | 'rank'>): boolean { ... }
   assertCanManageUser(actor: IAuthorityModel, target: ...): void {
-    if (!this.canManageUser(actor, target)) throw new ForbiddenException('You can only manage users ranked below you');
+    if (!this.canManageUser(actor, target)) throw new AppForbiddenException(ErrorCode.UserRankForbidden, 'You can only manage users ranked below you');
   }
 }
 ```

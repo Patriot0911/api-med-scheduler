@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { LessonEntity } from '../entities/lesson.entity';
@@ -12,6 +12,8 @@ import { ILessonListItemModel } from '../models/lessons/lesson-list-item.model';
 import { IGenericListPayloadResponse } from 'src/shared/models/generic-list-payload.response';
 import { LessonsService } from './lessons.service';
 import { LessonAccessService } from './lesson-access.service';
+import { AppNotFoundException } from 'src/shared/exceptions/app.exception';
+import { ErrorCode } from 'src/shared/models/error-code.enum';
 
 /** Lessons in the teacher domain: LessonsService behind the rules of LessonAccessService */
 @Injectable()
@@ -78,7 +80,7 @@ export class ManagedLessonsService {
   private async getVisibleLessonOrFail(lessonId: string, actor: ILessonActorModel): Promise<LessonEntity> {
     const lesson = await this.lessonsService.findWithRelations(lessonId);
     if (!lesson) {
-      throw new NotFoundException('Lesson not found');
+      throw new AppNotFoundException(ErrorCode.LessonNotFound, 'Lesson not found');
     }
     this.lessonAccessService.assertCanSee(actor, this.lessonAccessService.toAccessTarget(lesson));
     return lesson;
