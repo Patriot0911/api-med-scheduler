@@ -50,6 +50,8 @@ PasswordResetToken ──> User
 | `read_lessons` / `manage_lessons` | Адмін-панель занять (`/admin/lessons*`): перегляд / усі зміни. У домені викладачів дозволи не діють |
 | `read_comments`, `manage_comments` | Оголошені, але в коді поки не перевіряються |
 
+Кожен `manage_*` дає й відповідне читання: читальні ендпоінти приймають і `read_*`, і `manage_*`.
+
 Семестри читає будь-хто з токеном, змінює лише `admin` (див. [Семестри](#семестри)).
 
 ## Ієрархія ролей
@@ -327,15 +329,15 @@ canManageRole(A, R) = rank(A) > R.rolePriority ∧ (isAdmin(A) ∨ R.permissions
 
 **auth** — `POST login` 🔓 · `POST register` 🔓 (feature flag) · `POST refresh` (refresh-токен) · `POST logout` (refresh-токен) · `GET/PUT me` 🔑 · `PUT me/password` 🔑 · `POST reset-password` 🔓 (30 / 15 хв на IP)
 
-**users** — `GET /`, `GET /:id` (read_users) · `POST /`, `PUT /:id`, `PUT /:id/password`, `POST /:id/password-reset-token`, `POST|PUT|DELETE /:id/teacher`, `POST|PUT|DELETE /:id/student` (manage_users). `PUT` профілю = upsert. Фільтри списку: `search`, `roleIds[]`, `profiles[]` (`teacher` | `student` | `none`).
+**users** — `GET /`, `GET /:id` (read/manage_users) · `POST /`, `PUT /:id`, `PUT /:id/password`, `POST /:id/password-reset-token`, `POST|PUT|DELETE /:id/teacher`, `POST|PUT|DELETE /:id/student` (manage_users). `PUT` профілю = upsert. Фільтри списку: `search`, `roleIds[]`, `profiles[]` (`teacher` | `student` | `none`).
 
 **roles** — CRUD `/roles` (manage_roles)
 
 **departments** — `GET /`, `GET /:id` (read/manage_departments) · `POST`, `PUT /:id`, `PUT /:id/head`, `PUT /:id/teachers`, `DELETE /:id` (manage_departments)
 
-**student-groups** — `GET` (read_groups) · `POST/PUT/DELETE` (manage_groups)
+**student-groups** — `GET` (read/manage_groups) · `POST/PUT/DELETE` (manage_groups)
 
-**group-tags** — `GET /`, `GET /:id` (read_groups) · `POST`, `PUT /:id`, `DELETE /:id`, `GET|PUT|POST /:id/groups`, `DELETE /:id/groups/:groupId` (manage_groups)
+**group-tags** — `GET /`, `GET /:id` (read/manage_groups) · `POST`, `PUT /:id`, `DELETE /:id`, `GET|PUT|POST /:id/groups`, `DELETE /:id/groups/:groupId` (manage_groups)
 
 **semesters** — `GET /`, `GET current`, `GET /:id` 🔑 · `POST preview`, `POST /`, `PUT periods`, `PUT /:id`, `DELETE /:id` (admin). `POST` / `PUT /:id` → `{ semester, attachedCount }`, `DELETE` → `{ semester, detachedCount }`. Див. [Семестри](#семестри)
 
@@ -355,4 +357,4 @@ canManageRole(A, R) = rank(A) > R.rolePriority ∧ (isAdmin(A) ∨ R.permissions
 
 **health** 🔓 — `GET /` (процес живий) · `GET ready` (є з'єднання з БД; інакше 500). Для Docker HEALTHCHECK і deploy-скрипта
 
-**dictionaries** (`{ id, name }[]`) — `permissions`, `roles` (read_roles) · `group-tags`, `group`, `semesters` (`{ id, name, dateFrom, dateTo }` за `dateFrom`), `lesson-groups`, `teachers` (`{ id, name, departmentId }`), `departments` 🔑 (фільтри занять для всіх)
+**dictionaries** (`{ id, name }[]`) — `permissions`, `roles` (read/manage_roles) · `group-tags`, `group`, `semesters` (`{ id, name, dateFrom, dateTo }` за `dateFrom`), `lesson-groups`, `teachers` (`{ id, name, departmentId }`), `departments` 🔑 (фільтри занять для всіх)

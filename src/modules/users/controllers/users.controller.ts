@@ -34,7 +34,7 @@ export class UsersController {
   @Get()
   @ApiBearerAuth()
   @UseGuards(JwtAccessGuard, PermissionsGuard)
-  @Permissions(Permission.READ_USERS)
+  @Permissions(Permission.READ_USERS, Permission.MANAGE_USERS)
   async getAllUsers(
     @Query() params: GetUsersRequestDto,
     @CurrentUser() { sub, }: IAccessTokenPayload,
@@ -45,7 +45,7 @@ export class UsersController {
   @Get(':userId')
   @ApiBearerAuth()
   @UseGuards(JwtAccessGuard, PermissionsGuard)
-  @Permissions(Permission.READ_USERS)
+  @Permissions(Permission.READ_USERS, Permission.MANAGE_USERS)
   async getUser(
     @Param('userId') userId: string,
     @CurrentUser() { sub, }: IAccessTokenPayload,

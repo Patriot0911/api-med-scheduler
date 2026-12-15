@@ -22,7 +22,7 @@ export class StudentGroupsController {
   @Get()
   @ApiBearerAuth()
   @UseGuards(JwtAccessGuard, PermissionsGuard)
-  @Permissions(Permission.READ_GROUPS)
+  @Permissions(Permission.READ_GROUPS, Permission.MANAGE_GROUPS)
   async getAllStudentGroups(@Query() params: GetStudentGroupsRequestDto): Promise<IGenericListPayloadResponse<IStudentGroupListItemModel>> {
     return await this.studentGroupsService.getAll(params);
   }
@@ -30,7 +30,7 @@ export class StudentGroupsController {
   @Get(':studentGroupId')
   @ApiBearerAuth()
   @UseGuards(JwtAccessGuard, PermissionsGuard)
-  @Permissions(Permission.READ_GROUPS)
+  @Permissions(Permission.READ_GROUPS, Permission.MANAGE_GROUPS)
   async getStudentGroup(@Param('studentGroupId') studentGroupId: string): Promise<IStudentGroupItemModel> {
     return await this.studentGroupsService.getById(studentGroupId);
   }
