@@ -24,7 +24,7 @@ export class GroupTagsController {
   @Get()
   @ApiBearerAuth()
   @UseGuards(JwtAccessGuard, PermissionsGuard)
-  @Permissions(Permission.READ_GROUPS)
+  @Permissions(Permission.READ_GROUPS, Permission.MANAGE_GROUPS)
   async getAllTags(@Query() params: GetTagsRequestDto): Promise<IGenericListPayloadResponse<ITagListItemModel>> {
     return await this.groupTagsService.getAll(params);
   }
@@ -32,7 +32,7 @@ export class GroupTagsController {
   @Get(':tagId')
   @ApiBearerAuth()
   @UseGuards(JwtAccessGuard, PermissionsGuard)
-  @Permissions(Permission.READ_GROUPS)
+  @Permissions(Permission.READ_GROUPS, Permission.MANAGE_GROUPS)
   async getTag(@Param('tagId') tagId: string): Promise<ITagItemModel> {
     return await this.groupTagsService.getById(tagId);
   }

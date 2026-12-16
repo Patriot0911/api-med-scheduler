@@ -37,7 +37,7 @@ export class DictionariesController {
   @Get('permissions')
   @ApiBearerAuth()
   @UseGuards(JwtAccessGuard, PermissionsGuard)
-  @Permissions(Permission.READ_ROLES)
+  @Permissions(Permission.READ_ROLES, Permission.MANAGE_ROLES)
   getPermissionsDictionary(): Permission[] {
     return this.dictionariesService.getPermissions();
   }
@@ -45,7 +45,7 @@ export class DictionariesController {
   @Get('roles')
   @ApiBearerAuth()
   @UseGuards(JwtAccessGuard, PermissionsGuard)
-  @Permissions(Permission.READ_ROLES)
+  @Permissions(Permission.READ_ROLES, Permission.MANAGE_ROLES)
   async getRolesDictionary(): Promise<IRoleDictionaryItemModel[]> {
     return await this.rolesService.getRolesDictionary();
   }
