@@ -1,19 +1,10 @@
 import { Column, CreateDateColumn, Entity, Index, JoinColumn, ManyToOne, PrimaryGeneratedColumn, UpdateDateColumn } from 'typeorm';
 import { TeacherEntity } from 'src/modules/users/entities/teacher.entity';
-import { DisciplineEntity } from './discipline.entity';
 
-@Entity('discipline_materials')
-export class DisciplineMaterialEntity {
-  @PrimaryGeneratedColumn('uuid', { primaryKeyConstraintName: 'PK_discipline_materials', })
+@Entity('materials')
+export class MaterialEntity {
+  @PrimaryGeneratedColumn('uuid', { primaryKeyConstraintName: 'PK_materials', })
   id: string;
-
-  @ManyToOne(() => DisciplineEntity, { nullable: false, onDelete: 'CASCADE', })
-  @JoinColumn({ name: 'discipline_id', foreignKeyConstraintName: 'FK_discipline_materials_discipline_id', })
-  discipline?: DisciplineEntity;
-
-  @Index('IDX_discipline_materials_discipline_id')
-  @Column({ name: 'discipline_id', type: 'uuid', })
-  disciplineId: string;
 
   @Column({ type: 'text', })
   title: string;
@@ -25,9 +16,10 @@ export class DisciplineMaterialEntity {
   description: string | null;
 
   @ManyToOne(() => TeacherEntity, { nullable: true, onDelete: 'SET NULL', })
-  @JoinColumn({ name: 'created_by_teacher_id', foreignKeyConstraintName: 'FK_discipline_materials_created_by_teacher_id', })
+  @JoinColumn({ name: 'created_by_teacher_id', foreignKeyConstraintName: 'FK_materials_created_by_teacher_id', })
   createdByTeacher?: TeacherEntity | null;
 
+  @Index('IDX_materials_created_by_teacher_id')
   @Column({ name: 'created_by_teacher_id', type: 'uuid', nullable: true, })
   createdByTeacherId: string | null;
 

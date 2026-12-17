@@ -27,4 +27,7 @@ export enum Permission {
 
   READ_MEETINGS = 'read_meetings',
   MANAGE_MEETINGS = 'manage_meetings',
+
+  READ_MATERIALS = 'read_materials',
+  MANAGE_MATERIALS = 'manage_materials',
 };

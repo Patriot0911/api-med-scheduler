@@ -45,12 +45,6 @@ export class MeetingsMapper {
   }
 
   materialToRef({ materialId, material, }: MeetingMaterialEntity): IMeetingMaterialRefModel {
-    return {
-      id: materialId,
-      title: material?.title ?? '',
-      disciplineId: material?.disciplineId ?? '',
-      disciplineName: material?.discipline?.name ?? '',
-      departmentName: material?.discipline?.department?.name ?? '',
-    };
+    return { id: materialId, title: material?.title ?? '', };
   }
 }

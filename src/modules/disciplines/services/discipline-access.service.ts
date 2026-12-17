@@ -4,15 +4,11 @@ import { ObjectLiteral, Repository, SelectQueryBuilder } from 'typeorm';
 import { DisciplineTeacherEntity } from '../entities/discipline-teacher.entity';
 import { DisciplineEntity } from '../entities/discipline.entity';
 import { IDisciplineItemModel } from '../models/discipline-item.model';
-import { IMaterialItemModel } from '../models/material-item.model';
-import { DisciplineMaterialEntity } from '../entities/discipline-material.entity';
 import { ILessonActorModel } from 'src/modules/lesson/models/lesson-actor.model';
-import { AppForbiddenException, AppNotFoundException } from 'src/shared/exceptions/app.exception';
+import { AppForbiddenException } from 'src/shared/exceptions/app.exception';
 import { ErrorCode } from 'src/shared/models/error-code.enum';
 
 type TDisciplineOwner = Pick<DisciplineEntity, 'departmentId'>;
-type TMaterialDiscipline = Pick<DisciplineEntity, 'id' | 'departmentId'>;
-type TMaterialAuthor = Pick<DisciplineMaterialEntity, 'createdByTeacherId'>;
 
 /**
  * Disciplines in the teacher domain: rights come from heading a department, not from permissions.
@@ -89,42 +85,11 @@ export class DisciplineAccessService {
     );
   }
 
-  /** Teachers of the discipline and the head of its department; for everyone else the discipline does not exist */
-  async canSeeMaterials(actor: ILessonActorModel, discipline: TMaterialDiscipline): Promise<boolean> {
-    if (actor.headOfDepartmentId && discipline.departmentId === actor.headOfDepartmentId) {
-      return true;
-    }
-    return !!actor.teacherId
-      && await this.disciplineTeachersRepository.existsBy({ disciplineId: discipline.id, teacherId: actor.teacherId, });
-  }
-
-  /** Same rule as canSeeMaterials (it coincides with canUseDiscipline), as a query condition on the given discipline alias */
+  /**
+   * Linking materials to a discipline (and seeing its materials list): teachers of the discipline and the head of its department.
+   * The same rule as canUseDiscipline, as a query condition on the given discipline alias.
+   */
   applyMaterialsVisibility<T extends ObjectLiteral>(qb: SelectQueryBuilder<T>, disciplineAlias: string, actor: ILessonActorModel): SelectQueryBuilder<T> {
     return this.applyUsable(qb, disciplineAlias, actor);
-  }
-
-  async assertCanSeeMaterials(actor: ILessonActorModel, discipline: TMaterialDiscipline): Promise<void> {
-    if (!await this.canSeeMaterials(actor, discipline)) {
-      throw new AppNotFoundException(ErrorCode.DisciplineNotFound, 'Discipline not found');
-    }
-  }
-
-  /** The author or the head of the discipline department; callers check canSeeMaterials first */
-  canEditMaterial(actor: ILessonActorModel, discipline: TMaterialDiscipline, material: TMaterialAuthor): boolean {
-    return (!!actor.teacherId && material.createdByTeacherId === actor.teacherId)
-      || this.canEdit(actor, discipline);
-  }
-
-  assertCanEditMaterial(actor: ILessonActorModel, discipline: TMaterialDiscipline, material: TMaterialAuthor): void {
-    if (!this.canEditMaterial(actor, discipline, material)) {
-      throw new AppForbiddenException(
-        ErrorCode.MaterialEditForbidden,
-        'Only the author of the material and the head of the discipline department can change it',
-      );
-    }
-  }
-
-  withMaterialFlags(actor: ILessonActorModel, discipline: TMaterialDiscipline, item: IMaterialItemModel): IMaterialItemModel {
-    return { ...item, canEdit: this.canEditMaterial(actor, discipline, item), };
   }
 }

@@ -7,7 +7,7 @@ import { MeetingTeacherEntity } from '../entities/meeting-teacher.entity';
 import { MeetingMaterialEntity } from '../entities/meeting-material.entity';
 import { DepartmentEntity } from 'src/modules/departments/entities/department.entity';
 import { TeacherEntity } from 'src/modules/users/entities/teacher.entity';
-import { DisciplineMaterialEntity } from 'src/modules/disciplines/entities/discipline-material.entity';
+import { MaterialEntity } from 'src/modules/materials/entities/material.entity';
 import { IMeetingParticipantsModel, MeetingsMapper } from '../mappers/meetings.mapper';
 import { IMeetingItemModel } from '../models/meeting-item.model';
 import { IMeetingListItemModel } from '../models/meeting-list-item.model';
@@ -16,12 +16,12 @@ import { IGetAdminMeetingsFiltersModel, IGetMyMeetingsFiltersModel } from '../mo
 import { MAX_MEETING_DURATION } from '../dto/edit-meeting-request.dto';
 import { IGenericListPayloadResponse } from 'src/shared/models/generic-list-payload.response';
 import { toSafeHttpsHref } from 'src/shared/validation/safe-https-url.validator';
-import { AppBadRequestException, AppConflictException, AppNotFoundException } from 'src/shared/exceptions/app.exception';
+import { AppBadRequestException, AppNotFoundException } from 'src/shared/exceptions/app.exception';
 import { ErrorCode } from 'src/shared/models/error-code.enum';
 import { Permission } from 'src/shared/models/permission.enum';
 
 export type TMeetingsRestriction = (meetingsQb: SelectQueryBuilder<MeetingEntity>) => void;
-export type TMaterialsRestriction = (materialsQb: SelectQueryBuilder<DisciplineMaterialEntity>, disciplineAlias: string) => void;
+export type TMaterialsRestriction = (materialsQb: SelectQueryBuilder<MaterialEntity>) => void;
 
 type TMeetingFields = Pick<MeetingEntity, 'title' | 'date' | 'duration' | 'meetingUrl' | 'notes'>;
 
@@ -34,6 +34,7 @@ interface IMeetingLinks {
 /**
  * Meetings without access checks: used as is by the admin endpoints and behind MeetingAccessService by the teacher domain
  * (it passes the visibility and the material rules as restrictions). Items come with `canEdit` true.
+ * `materialIds` is the full set of linked materials; the links themselves are managed by the materials module as well.
  */
 @Injectable()
 export class MeetingsService {
@@ -131,7 +132,7 @@ export class MeetingsService {
     const links = this.toLinks(data);
     const meetingId = await this.meetingsRepository.manager.transaction(async (manager) => {
       await this.assertParticipantsExist(manager, links);
-      await this.assertMaterialsApprovable(manager, links.materialIds, null, restrictMaterials);
+      await this.assertMaterialsLinkable(manager, links.materialIds, restrictMaterials);
       const meeting = new MeetingEntity();
       meeting.title = fields.title;
       meeting.date = fields.date;
@@ -148,18 +149,14 @@ export class MeetingsService {
 
   /**
    * Full replacement of the fields, participants and materials; the author stays.
-   * Only newly added materials are checked, so the ones already approved here stay even if the rules no longer allow them.
+   * Only added materials are checked: the ones already linked stay even if the author no longer sees them.
+   * Kept links keep their creation time.
    */
   async editMeeting(meetingId: string, data: IEditMeetingModel, restrictMaterials?: TMaterialsRestriction): Promise<IMeetingItemModel> {
     await this.findOrFail(meetingId);
     const fields = this.toFields(data);
     const links = this.toLinks(data);
     await this.meetingsRepository.manager.transaction(async (manager) => {
-      const current = await manager.find(MeetingMaterialEntity, { where: { meetingId, }, select: { materialId: true, }, });
-      const currentIds = new Set(current.map(({ materialId, }) => materialId));
-      const addedIds = links.materialIds.filter((materialId) => !currentIds.has(materialId));
-      await this.assertParticipantsExist(manager, links);
-      await this.assertMaterialsApprovable(manager, addedIds, meetingId, restrictMaterials);
       const { affected, } = await manager.update(MeetingEntity, { id: meetingId, }, {
         title: fields.title,
         date: fields.date,
@@ -170,15 +167,24 @@ export class MeetingsService {
       if (!affected) {
         throw this.notFound();
       }
+      const current = await manager.find(MeetingMaterialEntity, { where: { meetingId, }, select: { materialId: true, }, });
+      const currentIds = new Set(current.map(({ materialId, }) => materialId));
+      const wantedIds = new Set(links.materialIds);
+      const addedIds = links.materialIds.filter((materialId) => !currentIds.has(materialId));
+      const removedIds = [...currentIds,].filter((materialId) => !wantedIds.has(materialId));
+      await this.assertParticipantsExist(manager, links);
+      await this.assertMaterialsLinkable(manager, addedIds, restrictMaterials);
       await manager.delete(MeetingDepartmentEntity, { meetingId, });
       await manager.delete(MeetingTeacherEntity, { meetingId, });
-      await manager.delete(MeetingMaterialEntity, { meetingId, });
-      await this.insertLinks(manager, meetingId, links);
+      if (removedIds.length > 0) {
+        await manager.delete(MeetingMaterialEntity, { meetingId, materialId: In(removedIds), });
+      }
+      await this.insertLinks(manager, meetingId, { ...links, materialIds: addedIds, });
     });
     return await this.getById(meetingId);
   }
 
-  /** Participants and approvals go with it (ON DELETE CASCADE) */
+  /** Participants and material links go with it (ON DELETE CASCADE) */
   async deleteMeeting(meetingId: string): Promise<IMeetingItemModel> {
     const item = await this.getById(meetingId);
     const { affected, } = await this.meetingsRepository.delete({ id: meetingId, });
@@ -225,8 +231,6 @@ export class MeetingsService {
       this.meetingMaterialsRepository
         .createQueryBuilder('mm')
         .innerJoinAndSelect('mm.material', 'mt')
-        .innerJoinAndSelect('mt.discipline', 'dsc')
-        .innerJoinAndSelect('dsc.department', 'dep')
         .where('mm.meetingId IN (:...meetingIds)', { meetingIds, })
         .orderBy('mt.title', 'ASC')
         .addOrderBy('mt.id', 'ASC')
@@ -267,39 +271,17 @@ export class MeetingsService {
     }
   }
 
-  /**
-   * Existence (and, in the teacher domain, visibility) first, without telling which one failed;
-   * only then whether a material is approved at another meeting — without revealing that meeting.
-   */
-  private async assertMaterialsApprovable(
-    manager: EntityManager,
-    materialIds: string[],
-    meetingId: string | null,
-    restrict?: TMaterialsRestriction,
-  ): Promise<void> {
+  /** Existence (and, in the teacher domain, visibility), without telling which one failed */
+  private async assertMaterialsLinkable(manager: EntityManager, materialIds: string[], restrict?: TMaterialsRestriction): Promise<void> {
     if (materialIds.length === 0) {
       return;
     }
     const materialsQb = manager
-      .createQueryBuilder(DisciplineMaterialEntity, 'mt')
-      .innerJoin('mt.discipline', 'dsc')
-      .where('mt.id IN (:...approvedMaterialIds)', { approvedMaterialIds: materialIds, });
-    restrict?.(materialsQb, 'dsc');
+      .createQueryBuilder(MaterialEntity, 'mt')
+      .where('mt.id IN (:...linkedMaterialIds)', { linkedMaterialIds: materialIds, });
+    restrict?.(materialsQb);
     if (await materialsQb.getCount() !== materialIds.length) {
       throw new AppBadRequestException(ErrorCode.MaterialsNotFound, 'Some of the materials do not exist', { field: 'materialIds', });
-    }
-    const approvedQb = manager
-      .createQueryBuilder(MeetingMaterialEntity, 'mm')
-      .where('mm.materialId IN (:...approvedMaterialIds)', { approvedMaterialIds: materialIds, });
-    if (meetingId) {
-      approvedQb.andWhere('mm.meetingId <> :meetingId', { meetingId, });
-    }
-    if (await approvedQb.getExists()) {
-      throw new AppConflictException(
-        ErrorCode.MaterialAlreadyApproved,
-        'Some of the materials are already approved at another meeting',
-        { field: 'materialIds', },
-      );
     }
   }
 
