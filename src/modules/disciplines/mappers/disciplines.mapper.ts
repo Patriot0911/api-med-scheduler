@@ -8,6 +8,7 @@ import { IDisciplineTeacherModel } from '../models/discipline-teacher.model';
 import { IMyDisciplineItemModel } from '../models/my-discipline-item.model';
 import { DisciplineMaterialEntity } from '../entities/discipline-material.entity';
 import { IMaterialItemModel } from '../models/material-item.model';
+import { IMeetingApprovalModel } from 'src/modules/meetings/models/meeting-approval.model';
 
 @Injectable()
 export class DisciplinesMapper {
@@ -50,7 +51,7 @@ export class DisciplinesMapper {
     return { ...this.entityToDictionaryItem(entity), materialsCount, };
   }
 
-  materialToItem(entity: DisciplineMaterialEntity): IMaterialItemModel {
+  materialToItem(entity: DisciplineMaterialEntity, approvedAt: IMeetingApprovalModel | null): IMaterialItemModel {
     const { id, disciplineId, title, url, description, createdByTeacherId, createdByTeacher, createdAt, updatedAt, } = entity;
     return {
       id,
@@ -62,6 +63,7 @@ export class DisciplinesMapper {
       createdByTeacherName: createdByTeacher?.user?.fullName ?? null,
       createdAt,
       updatedAt,
+      approvedAt,
       canEdit: true,
     };
   }

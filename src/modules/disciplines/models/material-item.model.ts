@@ -1,3 +1,5 @@
+import { IMeetingApprovalModel } from 'src/modules/meetings/models/meeting-approval.model';
+
 export interface IMaterialItemModel {
   id: string;
   disciplineId: string;
@@ -9,5 +11,6 @@ export interface IMaterialItemModel {
   createdByTeacherName: string | null;
   createdAt: Date;
   updatedAt: Date;
+  approvedAt: IMeetingApprovalModel | null;
   canEdit: boolean;
 };

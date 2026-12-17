@@ -24,4 +24,7 @@ export enum Permission {
 
   READ_DISCIPLINES = 'read_disciplines',
   MANAGE_DISCIPLINES = 'manage_disciplines',
+
+  READ_MEETINGS = 'read_meetings',
+  MANAGE_MEETINGS = 'manage_meetings',
 };

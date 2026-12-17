@@ -63,6 +63,7 @@ src/
     auth/  users/  roles/  departments/  student-groups/  semester/  lesson/  dictionaries/  health/
     lesson-types/          # довідник типів занять (тип обов'язковий у кожному занятті)
     disciplines/           # дисципліни кафедр (власник — кафедра) і їх склад викладачів, навчальні матеріали (https-посилання); права — DisciplineAccessService (завідування, склад)
+    meetings/              # засідання викладачів (учасники — кафедри й викладачі, затвердження матеріалів); права — MeetingAccessService в окремому MeetingAccessModule
     lesson-exports/        # експорт занять в Excel: POST → потік xlsx у відповідь, без зберігання файлів
     stats/                 # GET /stats/overview: лічильники карток Overview (загальні + персональні за ролями)
 ```

@@ -3,6 +3,8 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { DisciplineEntity } from '../entities/discipline.entity';
 import { DisciplineMaterialEntity } from '../entities/discipline-material.entity';
+import { MeetingMaterialEntity } from 'src/modules/meetings/entities/meeting-material.entity';
+import { IMeetingApprovalModel } from 'src/modules/meetings/models/meeting-approval.model';
 import { DisciplinesMapper } from '../mappers/disciplines.mapper';
 import { IMaterialItemModel } from '../models/material-item.model';
 import { IEditMaterialModel } from '../models/edit-material.model';
@@ -26,6 +28,8 @@ export class DisciplineMaterialsService {
     private readonly disciplinesMapper: DisciplinesMapper,
     @InjectRepository(DisciplineMaterialEntity)
     private materialsRepository: Repository<DisciplineMaterialEntity>,
+    @InjectRepository(MeetingMaterialEntity)
+    private meetingMaterialsRepository: Repository<MeetingMaterialEntity>,
   ) {}
 
   async getAll(disciplineId: string): Promise<IMaterialItemModel[]> {
@@ -35,7 +39,8 @@ export class DisciplineMaterialsService {
       relations: { createdByTeacher: { user: true, }, },
       order: { createdAt: 'DESC', id: 'DESC', },
     });
-    return materials.map((material) => this.disciplinesMapper.materialToItem(material));
+    const approvals = await this.getApprovals(materials.map(({ id, }) => id));
+    return materials.map((material) => this.disciplinesMapper.materialToItem(material, approvals.get(material.id) ?? null));
   }
 
   /** Admin panel: read_disciplines alone only shows materials */
@@ -53,7 +58,8 @@ export class DisciplineMaterialsService {
     if (!material) {
       throw this.notFound();
     }
-    return this.disciplinesMapper.materialToItem(material);
+    const approvals = await this.getApprovals([materialId,]);
+    return this.disciplinesMapper.materialToItem(material, approvals.get(materialId) ?? null);
   }
 
   async findOrFail(disciplineId: string, materialId: string): Promise<DisciplineMaterialEntity> {
@@ -115,6 +121,19 @@ export class DisciplineMaterialsService {
       throw this.notFound();
     }
     return item;
+  }
+
+  /** With the meeting id as is: the teacher domain hides it for meetings the actor does not see */
+  private async getApprovals(materialIds: string[]): Promise<Map<string, IMeetingApprovalModel>> {
+    if (materialIds.length === 0) {
+      return new Map();
+    }
+    const rows = await this.meetingMaterialsRepository
+      .createQueryBuilder('mm')
+      .innerJoinAndSelect('mm.meeting', 'mtg')
+      .where('mm.materialId IN (:...materialIds)', { materialIds, })
+      .getMany();
+    return new Map(rows.map(({ materialId, meeting, }) => [materialId, { meetingId: meeting.id, title: meeting.title, date: meeting.date, },]));
   }
 
   private toFields({ title, url, description, }: IEditMaterialModel): TMaterialFields {

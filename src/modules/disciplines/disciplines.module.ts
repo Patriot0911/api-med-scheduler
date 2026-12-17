@@ -7,6 +7,8 @@ import { LessonEntity } from '../lesson/entities/lesson.entity';
 import { TeacherEntity } from '../users/entities/teacher.entity';
 import { LessonModule } from '../lesson/lesson.module';
 import { DisciplineAccessModule } from './discipline-access.module';
+import { MeetingAccessModule } from '../meetings/meeting-access.module';
+import { MeetingMaterialEntity } from '../meetings/entities/meeting-material.entity';
 import { DisciplinesController } from './controllers/disciplines.controller';
 import { AdminDisciplinesController } from './controllers/admin-disciplines.controller';
 import { DisciplineMaterialsController } from './controllers/discipline-materials.controller';
@@ -19,10 +21,12 @@ import { DisciplinesMapper } from './mappers/disciplines.mapper';
 
 @Module({
   imports: [
-    TypeOrmModule.forFeature([DisciplineEntity, DisciplineTeacherEntity, DisciplineMaterialEntity, LessonEntity, TeacherEntity,]),
+    TypeOrmModule.forFeature([DisciplineEntity, DisciplineTeacherEntity, DisciplineMaterialEntity, LessonEntity, TeacherEntity, MeetingMaterialEntity,]),
     // the lesson actor (@LessonActor() resolves it through LessonAccessService)
     LessonModule,
     DisciplineAccessModule,
+    // approvedAt of materials: whether the actor sees the meeting
+    MeetingAccessModule,
   ],
   controllers: [
     DisciplinesController,

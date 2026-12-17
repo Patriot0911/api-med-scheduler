@@ -19,6 +19,11 @@ Lesson ──> LessonsGroup? (необов'язково)       LessonsGroup ─�
    ├──< teacher_lesson (teacherId) >── Teacher
    └──< student_group_lesson >── StudentGroup
 
+Meeting ──> createdByTeacher?
+   ├──< meeting_departments >── Department
+   ├──< meeting_teachers >── Teacher
+   └──< meeting_materials >── DisciplineMaterial (матеріал — щонайбільше на одному засіданні)
+
 PasswordResetToken ──> User
 ```
 
@@ -37,6 +42,10 @@ PasswordResetToken ──> User
 | `DisciplineEntity` | `disciplines` | Дисципліна належить **одній кафедрі**: `departmentId` (обов'язковий, `ON DELETE RESTRICT` — кафедру з дисциплінами видалити не можна, змінити кафедру дисципліни не можна). `name` (2–150) унікальна **в межах кафедри** (`UNIQUE (department_id, name)`, точний збіг; у різних кафедр назви можуть збігатися). `createdByTeacherId?` — автор, лише для показу, прав не дає (`null` — створена в адмінці або автора видалено; `ON DELETE SET NULL`), `createdAt`. Видалення дисципліни лишає її заняття без дисципліни (`ON DELETE SET NULL`) |
 | `DisciplineTeacherEntity` | `discipline_teachers` | Склад дисципліни: викладачі з будь-яких кафедр. PK (`discipline_id`, `teacher_id`), каскад з обох боків |
 | `DisciplineMaterialEntity` | `discipline_materials` | Навчальний матеріал дисципліни — посилання `https://`: `title` (1–200), `url` (нормалізований, ≤ 2048), `description?` (≤ 2000), `createdByTeacherId?` (автор; `null` — додано в адмінці або автора видалено, `ON DELETE SET NULL`), `createdAt`, `updatedAt`. Видаляється разом з дисципліною (`ON DELETE CASCADE`). Не більше 200 на дисципліну. Студентам не показується |
+| `MeetingEntity` | `meetings` | Засідання викладачів, окремо від занять: `title` (1–200), `date` (початок), `duration` (хв, 5–1440), `meetingUrl?` (https, ≤ 2048), `notes?` (≤ 10000), `createdByTeacherId?` (автор; `null` — створено в адмінці або автора видалено, `ON DELETE SET NULL`), `createdAt`, `updatedAt` |
+| `MeetingDepartmentEntity` | `meeting_departments` | Кафедри-учасниці засідання. PK (`meeting_id`, `department_id`), каскад з обох боків |
+| `MeetingTeacherEntity` | `meeting_teachers` | Окремі викладачі-учасники. PK (`meeting_id`, `teacher_id`), каскад з обох боків |
+| `MeetingMaterialEntity` | `meeting_materials` | Матеріали, затверджені на засіданні. PK (`meeting_id`, `material_id`), каскад з обох боків; `UQ_meeting_materials_material_id` — матеріал затверджується щонайбільше на одному засіданні |
 | `LessonEntity` | `lessons` | Одне заняття: `date`, `duration` (хв, ≥5), `note`, `visibility`, `lessonTypeId` (обов'язковий), `disciplineId?`, `semesterId?` (асоціація; видалення семестру лишає заняття без семестру — `ON DELETE SET NULL`), `lessonGroupId?`. Окремого «перенесення» немає: щоб перенести заняття, редагують його `date` |
 | `LessonDepartmentEntity` | `lesson_departments` | Кафедри заняття (0..N). Завідувач кожної з них редагує заняття й бачить його |
 | `TeacherLessonEntity` | `teacher_lesson` | Викладачі заняття. Усі рівні: кожен може редагувати заняття |
@@ -56,6 +65,7 @@ PasswordResetToken ──> User
 | `read_departments` / `manage_departments` | Кафедри, завідувач, склад кафедри |
 | `read_lesson_types` / `manage_lesson_types` | Довідник типів занять (`/lesson-types`): перегляд / CRUD. Обирати тип у занятті може кожен, хто створює заняття, — дозвіл для цього не потрібен |
 | `read_disciplines` / `manage_disciplines` | Адмін-довідник дисциплін (`/admin/disciplines`): перегляд / CRUD і склад будь-яких дисциплін. У домені викладачів (`/disciplines`) дозволи не діють — права дає завідування |
+| `read_meetings` / `manage_meetings` | Адмінка засідань (`/admin/meetings`): перегляд усіх / створення, редагування, видалення будь-яких. У домені викладачів (`/meetings`) дозволи не діють |
 | `read_lessons` / `manage_lessons` | Адмін-панель занять (`/admin/lessons*`): перегляд / усі зміни. У домені викладачів дозволи не діють |
 | `read_comments`, `manage_comments` | Оголошені, але в коді поки не перевіряються |
 
@@ -148,11 +158,42 @@ canManageRole(A, R) = rank(A) > R.rolePriority ∧ (isAdmin(A) ∨ R.permissions
 
 - Хто не бачить матеріали дисципліни (студент, викладач поза складом, завідувач іншої кафедри) — для нього дисципліни не існує: 404 `discipline-not-found` на всіх ендпоінтах матеріалів; неіснуюча дисципліна — та сама 404. Порядок: дисципліна → 404 `material-not-found` (матеріал не цієї дисципліни) → 403 `material-edit-forbidden` → ліміт / запис.
 - Матеріал шукається одним запитом за парою (`id`, `discipline_id`), `UPDATE` / `DELETE` — за тим самим предикатом (SEC-051). `disciplineId` — лише зі шляху; автор — лише з actor-а (адмінка — `null`), на `PUT` не змінюється.
-- Відповідь — `{ id, disciplineId, title, url, description, createdByTeacherId, createdByTeacherName, createdAt, updatedAt, canEdit }`. `canEdit` у домені викладачів — за правилом редагування вище; в адмінці — є `manage_disciplines` (або `admin`) у токені.
+- Відповідь — `{ id, disciplineId, title, url, description, createdByTeacherId, createdByTeacherName, createdAt, updatedAt, approvedAt, canEdit }`. `approvedAt` — див. [Засідання](#засідання). `canEdit` у домені викладачів — за правилом редагування вище; в адмінці — є `manage_disciplines` (або `admin`) у токені.
 - Body `POST` / `PUT` (повна заміна): `title` (trim, 1–200), `url` (trim, ≤ 2048, `IsSafeHttpsUrl`), `description?` (≤ 2000; порожній рядок → `null`).
 - `IsSafeHttpsUrl` (`src/shared/validation/`, SEC-052): розбір WHATWG `URL`, лише `https:`, без логіна / пароля, непорожній host, без пробілів, керівних символів і `\`; довжина ≤ 2048 і до, і після нормалізації. Зберігається `href` (IDN — punycode). Порт, query, фрагмент, IP і `localhost` дозволені. Помилка — код поля `invalid-url`.
 - Ліміт: 200 матеріалів на дисципліну → 409 `materials-limit-reached` (`params.max`). Підрахунок і вставка — в одній транзакції з блокуванням рядка дисципліни (`FOR UPDATE`, SEC-054).
 - `GET /disciplines/my` — дисципліни, де я у складі (без вимоги завідування; без профілю викладача — `[]`): `{ id, name, departmentId, departmentName, materialsCount }[]`, за назвою, потім кафедрою.
+
+## Засідання
+
+Модуль `meetings`. Засідання (збори викладачів) — окрема від занять сутність, **лише для профілів викладачів**: студентам, анонімам, `/schedule` і користувачам без профілю викладача засідань не існує; адмін працює з ними лише в адмінці. Два домени, як у занять:
+
+- **Домен викладачів** (`/meetings`): actor — `ILessonActorModel` (`@LessonActor()`), правила — `MeetingAccessService`, дозволи не діють.
+- **Адмінка** (`/admin/meetings`): `read_meetings` — бачити всі; `manage_meetings` — створювати, редагувати, видаляти будь-які; `canEdit` = є `manage_meetings` або `admin` у токені. Без `MeetingAccessService`; `POST` — без автора.
+
+**Видимість.** Засідання видиме actor-у з профілем викладача, якщо він автор, або серед `meeting_teachers`, або його кафедра (`teachers.department_id`, рахується **під час читання**) серед `meeting_departments`. Невидиме чи неіснуюче → 404 `meeting-not-found` на всіх ендпоінтах домену викладачів, зокрема `PUT` / `DELETE`. `canSee` і `applyVisibility` — один предикат (SQL — `EXISTS`, без фільтрувальних JOIN; SEC-058); через нього йдуть `GET my`, `GET /:id`, `PUT`, `DELETE`, `nextMeeting` в Overview і `approvedAt.meetingId` матеріалів.
+
+| Дія (домен викладачів) | Хто |
+|---|---|
+| Створити | завідувач будь-якої кафедри, з будь-якими кафедрами й викладачами; інакше 403 `meeting-create-forbidden` |
+| Редагувати, видалити | автор (`createdByTeacherId = actor.teacherId`), навіть якщо вже не завідувач; видиме, але не моє → 403 `meeting-edit-forbidden` |
+
+- Порядок: невидиме / неіснуюче → 404 → не автор → 403 → учасники, кафедри, викладачі, матеріали → запис. На `POST` спершу 403 `meeting-create-forbidden`.
+- Відповідь — `{ id, title, date, duration, meetingUrl, notes, createdByTeacherId, createdByTeacherName, departments: { id, name }[] (за назвою), teachers: { id, name }[] (за ПІБ), materials: { id, title, disciplineId, disciplineName, departmentName }[] (за назвою, **без `url`**), canEdit }`. Учасників і матеріали бачить кожен, хто бачить засідання.
+- Body `POST` / `PUT` (обидва домени; `PUT` — повна заміна полів і складів у транзакції): `title` (trim, 1–200), `date` (у межах ±5 років від поточної дати, інакше `invalid-date`), `duration` (ціле, 5–1440), `meetingUrl?` (trim, порожній → `null`, ≤ 2048, `IsSafeHttpsUrl`, зберігається `href`), `notes?` (trim, ≤ 10000, порожній → `null`), `departmentIds`, `teacherIds`, `materialIds` (UUID, унікальні, ≤ 100 / 500 / 100, дефолт `[]`). Автор — лише з actor-а, на `PUT` не змінюється.
+- Хоча б одна кафедра або викладач — інакше 400 `meeting-participants-required` (`field: teacherIds`); неіснуючі кафедри / викладачі — 400 `departments-not-found` / `teachers-not-found`.
+- Сервер не логує `meetingUrl` і не вставляє його в тексти помилок (SEC-062).
+
+**Затвердження матеріалів (`materialIds`).**
+- Доданий матеріал має існувати **і** бути видимим автору зміни за правилами матеріалів (викладач складу дисципліни або завідувач її кафедри); інакше 400 `materials-not-found` (`field: materialIds`) без розрізнення причини. Лише після цього — 409 `material-already-approved` (`field: materialIds`), якщо матеріал затверджено на **іншому** засіданні (без даних того засідання; гонка — загальний 409 `conflict` від `UQ_meeting_materials_material_id`).
+- На `PUT` перевіряються лише **додані** матеріали; уже прив'язані лишаються, навіть якщо автор втратив до них доступ. Адмінка — будь-які наявні матеріали (ті самі два коди).
+- Видалення засідання знімає затвердження; видалення матеріалу чи дисципліни прибирає прив'язку (каскад).
+- Матеріал (`MaterialItem`, обидва домени) має `approvedAt: { meetingId, title, date } | null`: назва й дата засідання — для всіх, хто бачить матеріал; `meetingId` — лише якщо засідання видиме actor-у (один запит на весь список через `applyVisibility`), інакше `null`; в адмінці — завжди (SEC-061).
+
+**Списки.**
+- `GET /meetings/my?from&to` — видимі мені засідання, що **перетинають** `[from, to)` (`date < to AND date + duration > from`), за `date, id`; без профілю викладача — `[]`. `from`, `to` — обов'язкові ISO 8601, `to` не раніше `from` і не далі 62 днів (`invalid-period`, `field: to`, `params.maxDays`).
+- `GET /meetings/created` — створені мною: `page`, `pageSize` (0–100, дефолт 20), `search` (за `title`, ≤ 100), `dateFrom`, `dateTo` (за `date`, включно); за `date DESC, id DESC`; без профілю викладача — порожньо.
+- `GET /admin/meetings` — те саме для всіх засідань + `departmentIds[]` (≤ 100; засідання, де серед учасників будь-яка з кафедр).
 
 ## Заняття — правила доступу
 
@@ -241,8 +282,10 @@ canManageRole(A, R) = rank(A) > R.rolePriority ∧ (isAdmin(A) ∨ R.permissions
 | `DisciplineAccessService` (модуль `disciplines`) | Правила дисциплін домену викладачів: завідування (`canManage`), керування дисципліною своєї кафедри (`canEdit` / `assertCanEdit`, прапорець `canEdit` — `withFlags`), вибір дисципліни заняття (`canUseDiscipline` / `assertCanUseDiscipline` / `applyUsable`), матеріали (`canSeeMaterials` / `assertCanSeeMaterials` → 404, `canEditMaterial` / `assertCanEditMaterial` → 403, прапорець — `withMaterialFlags`). Живе в окремому `DisciplineAccessModule`, який імпортують і `LessonModule`, і `DisciplinesModule` — так модулі не утворюють циклу (`DisciplinesModule` імпортує `LessonModule` заради actor-а) |
 | `DisciplinesService` / `ManagedDisciplinesService` | Дисципліни без перевірок доступу (адмін-контролер напряму) / домен викладачів: спершу правила, потім базовий сервіс, прапорці для actor-а |
 | `DisciplineMaterialsService` / `ManagedDisciplineMaterialsService` | Матеріали без перевірок доступу (адмін-контролер напряму; `canEdit` адмінки — з дозволів токена) / домен викладачів: дисципліна → видимість → матеріал → право редагування, прапорці для actor-а; також `GET /disciplines/my` |
+| `MeetingAccessService` (модуль `meetings`) | Правила засідань домену викладачів: видимість (`canSee` / `applyVisibility` — один предикат, `getVisibleIds` для списку), створення (`canCreate` / `assertCanCreate`), редагування автором (`canEdit` / `assertCanEdit`, прапорець — `withFlags`). Живе в окремому `MeetingAccessModule` (лише `MeetingEntity`), який імпортують `MeetingsModule`, `DisciplinesModule` (`approvedAt`) і `StatsModule` (`nextMeeting`); `MeetingsModule` імпортує `DisciplineAccessModule`, а не `DisciplinesModule`, — циклу немає |
+| `MeetingsService` / `ManagedMeetingsService` | Засідання без перевірок доступу (адмін-контролер напряму; видимість і правило матеріалів передаються обмеженнями запиту) / домен викладачів: видимість → автор → базовий сервіс з `applyVisibility` і `DisciplineAccessService.applyMaterialsVisibility`, прапорці для actor-а |
 | `MyLessonsService` | `/lessons/my`: базовий запит + `applyScope` |
-| `StatsService` (модуль `stats`) | `/stats/overview`: персональні лічильники — `applyScope` окремо для `teaching` і `studying`, загальні — без правил доступу |
+| `StatsService` (модуль `stats`) | `/stats/overview`: персональні лічильники — `applyScope` окремо для `teaching` і `studying`, `nextMeeting` — `MeetingAccessService.applyVisibility`, загальні — без правил доступу |
 | `LessonsExportDataService` / `LessonExportsService` (модуль `lesson-exports`) | Джерело занять експорту визначає ендпоінт: `department` — базовий запит + `applyScope(department)`, `admin` — базовий запит без правил видимості. Хто може експортувати в домені викладачів — `LessonAccessService.assertCanExport`; адмін-ендпоінт — лише `PermissionsGuard`, без `LessonAccessService`. `LessonExportsService` — спільні для обох ендпоінтів перевірки, слоти, дедлайн і потік файлу у відповідь |
 
 Нова дія над заняттями: правило → `LessonAccessService`, логіка → `LessonsService`, зв'язка → `Managed*Service`, ендпоінт → контролер з `@LessonActor()`. Адмін-варіант — в `admin-*.controller.ts` поверх базового сервісу.
@@ -323,13 +366,13 @@ canManageRole(A, R) = rank(A) > R.rolePriority ∧ (isAdmin(A) ∨ R.permissions
 
 Профіль ролі (дані віджета профілю, щоб клієнт не тягнув довідники):
 
-- `teaching` додає `departmentName` — назва кафедри викладача (`teachers.department_id`, не та, яку він очолює; `null` — без кафедри), `isHeadOfDepartment` — чи є він завідувачем (будь-якої кафедри), `completed: { month, year }` — проведені заняття, кожне `{ lessons, minutes }`.
+- `teaching` додає `nextMeeting` — найближче **видиме мені** засідання (`applyVisibility`, як `GET /meetings/my`) з `date > now`, порядок `date, id`: `{ id, title, date, duration, meetingUrl }` або `null`; `departmentName` — назва кафедри викладача (`teachers.department_id`, не та, яку він очолює; `null` — без кафедри), `isHeadOfDepartment` — чи є він завідувачем (будь-якої кафедри), `completed: { month, year }` — проведені заняття, кожне `{ lessons, minutes }`.
 - `studying` додає `groupName`, `studyYear` (рядок довідника як є) групи студента, `isGroupMonitor` (`students.is_group_monitor`), `completed: { month, year }` — пройдені заняття, кожне `{ lessons }`.
 - **Проведене / пройдене** — заняття ролі (той самий `applyScope`), що вже закінчилось: `date + duration ≤ now` (той самий момент сервера, що й для `nextLesson`); без дати не враховуються. Період — поточний календарний місяць / рік у `tz` (`[1-ше число 00:00, 1-ше наступного місяця 00:00)`, `[1 січня 00:00, 1 січня наступного року 00:00)`), заняття відноситься до періоду за `date`. Семестр тут не використовується. `minutes` — сума `duration` (реальні хвилини), `lessons` / `minutes` — числа.
 
 Правила:
 
-- **Видимість не враховується**: загальні лічильники — агрегати без деталей; персональні — мої заняття, які я й так бачу.
+- **Видимість занять не враховується**: загальні лічильники — агрегати без деталей; персональні — мої заняття, які я й так бачу. `nextMeeting` — лише через видимість засідань.
 - **Ролі рахуються окремо**: заняття, де я і викладач, і студент, потрапляє в обидві. Участь лише як завідувач кафедри (`department`) не рахується.
 - Межі тижня, доби, місяця й року рахуються в застосунку (dayjs, від календарних днів у `tz`, тож перехід на літній час не зсуває північ); інтервали напіввідкриті `[from, to)` і йдуть у SQL моментами часу, `tz` у Postgres не передається.
 - Модель розширюється сумісно; клієнт ігнорує невідомі поля.
@@ -341,7 +384,7 @@ canManageRole(A, R) = rank(A) > R.rolePriority ∧ (isAdmin(A) ∨ R.permissions
 - `code` — значення `ErrorCode` (`src/shared/models/error-code.enum.ts`), kebab-case. **Текст для користувача складає фронт за кодом** (i18n); `message` — англійський fallback для невідомого коду й логів, завжди рядок.
 - `params` — підстановки для перекладу (`{ count, max }` у `export-too-many-lessons`).
 - `errors[]` — `{ field, code, message, params? }`: помилки валідації й бізнес-помилки, що стосуються поля. `field` — шлях у DTO через крапку, елементи масиву — індексом (`lesson.teacherIds`, `dates.2`). Перевірки, спільні для кількох ендпоінтів (вчителі й кафедри заняття), дають шлях відносно об'єкта заняття (`teacherIds`), навіть коли в DTO він вкладений (`lesson.teacherIds`).
-- **Валідація** (`validationExceptionFactory`) → 400 `validation-failed`, по одній помилці на поле. Коди: значення немає → `required`; `isEmail` → `invalid-email`; `isSafeHttpsUrl` → `invalid-url`; `maxLength` / `minLength` → `too-long` / `too-short` (`max` / `min`; `MinLength(1)` → `required`); `isUuid` → `invalid-id`; `isDate`, `isDateString` → `invalid-date`; `isPeriodEnd` → `invalid-period` (`maxDays`); `min` / `max` → `too-small` / `too-large`; `arrayMinSize` / `arrayMaxSize` → `too-few` / `too-many`; `arrayUnique` → `duplicates`; `isEnum`, `isIn` → `invalid-option`; решта → `invalid-value`.
+- **Валідація** (`validationExceptionFactory`) → 400 `validation-failed`, по одній помилці на поле. Коди: значення немає → `required`; `isEmail` → `invalid-email`; `isSafeHttpsUrl` → `invalid-url`; `maxLength` / `minLength` → `too-long` / `too-short` (`max` / `min`; `MinLength(1)` → `required`); `isUuid` → `invalid-id`; `isDate`, `isDateString`, `isWithinYears` → `invalid-date`; `isPeriodEnd` → `invalid-period` (`maxDays`); `min` / `max` → `too-small` / `too-large`; `arrayMinSize` / `arrayMaxSize` → `too-few` / `too-many`; `arrayUnique` → `duplicates`; `isEnum`, `isIn` → `invalid-option`; решта → `invalid-value`.
 - **Бізнес-помилки** — `AppException` і підкласи (`AppBadRequestException`, `AppForbiddenException`, `AppNotFoundException`, `AppConflictException`), `field` — коли помилку можна показати біля поля. «Вже існує» — 409.
 - **Без коду** (`HttpException` Nest, throttler, 401 стратегій JWT) — код за статусом: `bad-request`, `unauthorized`, `forbidden`, `not-found`, `conflict`, `too-many-requests`, `service-unavailable`.
 - **Страховка БД**: `EntityNotFoundError` → 404 `not-found`; порушення unique / FK → 409 `conflict`; невалідний UUID / значення в запиті → 400 `bad-request`. Інше → 500 `internal-error` з `message: 'Internal server error'`; деталі винятку — лише в лог.
@@ -379,6 +422,11 @@ canManageRole(A, R) = rank(A) > R.rolePriority ∧ (isAdmin(A) ∨ R.permissions
 | `material-not-found` | 404 | — |
 | `material-edit-forbidden` | 403 | — |
 | `materials-limit-reached` | 409 | — (`params.max`) |
+| `meeting-not-found` | 404 | — (зокрема невидиме засідання) |
+| `meeting-create-forbidden`, `meeting-edit-forbidden` | 403 | — |
+| `meeting-participants-required` | 400 | `teacherIds` |
+| `materials-not-found` | 400 | `materialIds` (неіснуючий або невидимий матеріал) |
+| `material-already-approved` | 409 | `materialIds` |
 | `semester-not-found` | 404 (ендпоінти семестрів) · 400 (посилання із заняття) | 400 — `semesterId` |
 | `semester-overlap` | 409 | `dateFrom` (`POST` / `PUT /:id`; у `periods` — без поля); `params: { name, dateFrom, dateTo }` (без `params`, якщо спрацював constraint БД) |
 | `export-not-available`, `export-head-only` | 403 | — |
@@ -410,6 +458,10 @@ canManageRole(A, R) = rank(A) > R.rolePriority ∧ (isAdmin(A) ∨ R.permissions
 
 **admin/disciplines/:disciplineId/materials** — `GET /` (read/manage_disciplines) · `POST /`, `PUT /:materialId`, `DELETE /:materialId` (manage_disciplines). Ті самі body й відповіді, ліміт 200; автор `null`
 
+**meetings** (домен викладачів, 🔑 + [правила](#засідання)) — `GET my` (`from`, `to` ≤ 62 дні → `MeetingListItem[]`), `GET created` (`page`, `pageSize` ≤ 100, дефолт 20, `search`, `dateFrom`, `dateTo` → `{ items, meta }`), `GET /:id`, `POST /` (лише завідувач → 201 item), `PUT /:id` (повна заміна → item), `DELETE /:id` (→ видалене)
+
+**admin/meetings** — `GET /` (+ `departmentIds[]`), `GET /:id` (read/manage_meetings) · `POST /`, `PUT /:id`, `DELETE /:id` (manage_meetings). Ті самі body й відповіді; автор `null`
+
 **student-groups** — `GET` (read/manage_groups) · `POST/PUT/DELETE` (manage_groups)
 
 **group-tags** — `GET /`, `GET /:id` (read/manage_groups) · `POST`, `PUT /:id`, `DELETE /:id`, `GET|PUT|POST /:id/groups`, `DELETE /:id/groups/:groupId` (manage_groups)
@@ -428,7 +480,7 @@ canManageRole(A, R) = rank(A) > R.rolePriority ∧ (isAdmin(A) ∨ R.permissions
 
 **admin/lessons-groups** — `GET /`, `GET /:id` (read/manage_lessons) · `POST /`, `POST with-lessons`, `POST /:groupId/lessons`, `POST generate-series`, `PUT /:id`, `DELETE /:id` (`?withLessons`), `PUT /:groupId/lessons/:lessonId`, `PUT /:groupId/lessons`, `POST /:groupId/lessons/remove` (manage_lessons)
 
-**stats** — `GET overview` 🔑 (`tz`) → лічильники карток Overview, профіль ролей, проведені заняття за місяць / рік. Див. [Статистика Overview](#статистика-overview)
+**stats** — `GET overview` 🔑 (`tz`) → лічильники карток Overview, профіль ролей, проведені заняття за місяць / рік, найближче засідання. Див. [Статистика Overview](#статистика-overview)
 
 **health** 🔓 — `GET /` (процес живий) · `GET ready` (є з'єднання з БД; інакше 500). Для Docker HEALTHCHECK і deploy-скрипта
 

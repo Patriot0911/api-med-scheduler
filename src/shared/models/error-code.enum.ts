@@ -71,6 +71,13 @@ export enum ErrorCode {
   MaterialEditForbidden = 'material-edit-forbidden',
   MaterialsLimitReached = 'materials-limit-reached',
 
+  MeetingNotFound = 'meeting-not-found',
+  MeetingCreateForbidden = 'meeting-create-forbidden',
+  MeetingEditForbidden = 'meeting-edit-forbidden',
+  MeetingParticipantsRequired = 'meeting-participants-required',
+  MaterialsNotFound = 'materials-not-found',
+  MaterialAlreadyApproved = 'material-already-approved',
+
   SemesterNotFound = 'semester-not-found',
   SemesterOverlap = 'semester-overlap',
 

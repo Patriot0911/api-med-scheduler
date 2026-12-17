@@ -16,6 +16,7 @@ const CONSTRAINT_CODES: Record<string, TConstraintMapping> = {
   isUuid: { code: ErrorCode.InvalidId, },
   isDate: { code: ErrorCode.InvalidDate, },
   isDateString: { code: ErrorCode.InvalidDate, },
+  isWithinYears: { code: ErrorCode.InvalidDate, },
   isPeriodEnd: { code: ErrorCode.InvalidPeriod, params: ([, maxDays,]) => ({ maxDays: Number(maxDays), }), },
   min: { code: ErrorCode.TooSmall, params: ([min,]) => ({ min: Number(min), }), },
   max: { code: ErrorCode.TooLarge, params: ([max,]) => ({ max: Number(max), }), },

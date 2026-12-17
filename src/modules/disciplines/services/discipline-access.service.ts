@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository, SelectQueryBuilder } from 'typeorm';
+import { ObjectLiteral, Repository, SelectQueryBuilder } from 'typeorm';
 import { DisciplineTeacherEntity } from '../entities/discipline-teacher.entity';
 import { DisciplineEntity } from '../entities/discipline.entity';
 import { IDisciplineItemModel } from '../models/discipline-item.model';
@@ -75,7 +75,7 @@ export class DisciplineAccessService {
   }
 
   /** Same rule as canUseDiscipline, as a query condition on the given discipline alias */
-  applyUsable(disciplinesQb: SelectQueryBuilder<DisciplineEntity>, alias: string, actor: ILessonActorModel): SelectQueryBuilder<DisciplineEntity> {
+  applyUsable<T extends ObjectLiteral>(disciplinesQb: SelectQueryBuilder<T>, alias: string, actor: ILessonActorModel): SelectQueryBuilder<T> {
     if (!actor.teacherId) {
       return disciplinesQb.andWhere('1 = 0');
     }
@@ -96,6 +96,11 @@ export class DisciplineAccessService {
     }
     return !!actor.teacherId
       && await this.disciplineTeachersRepository.existsBy({ disciplineId: discipline.id, teacherId: actor.teacherId, });
+  }
+
+  /** Same rule as canSeeMaterials (it coincides with canUseDiscipline), as a query condition on the given discipline alias */
+  applyMaterialsVisibility<T extends ObjectLiteral>(qb: SelectQueryBuilder<T>, disciplineAlias: string, actor: ILessonActorModel): SelectQueryBuilder<T> {
+    return this.applyUsable(qb, disciplineAlias, actor);
   }
 
   async assertCanSeeMaterials(actor: ILessonActorModel, discipline: TMaterialDiscipline): Promise<void> {
