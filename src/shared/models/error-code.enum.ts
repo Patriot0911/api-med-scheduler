@@ -23,6 +23,7 @@ export enum ErrorCode {
   Duplicates = 'duplicates',
   InvalidOption = 'invalid-option',
   InvalidValue = 'invalid-value',
+  InvalidUrl = 'invalid-url',
 
   InvalidCredentials = 'invalid-credentials',
   CurrentPasswordIncorrect = 'current-password-incorrect',
@@ -65,6 +66,10 @@ export enum ErrorCode {
   DisciplineNotFound = 'discipline-not-found',
   DisciplineNameTaken = 'discipline-name-taken',
   DisciplineForbidden = 'discipline-forbidden',
+
+  MaterialNotFound = 'material-not-found',
+  MaterialEditForbidden = 'material-edit-forbidden',
+  MaterialsLimitReached = 'materials-limit-reached',
 
   SemesterNotFound = 'semester-not-found',
   SemesterOverlap = 'semester-overlap',

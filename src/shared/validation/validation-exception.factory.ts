@@ -10,6 +10,7 @@ const CONSTRAINT_CODES: Record<string, TConstraintMapping> = {
   isNotEmpty: { code: ErrorCode.Required, },
   isDefined: { code: ErrorCode.Required, },
   isEmail: { code: ErrorCode.InvalidEmail, },
+  isSafeHttpsUrl: { code: ErrorCode.InvalidUrl, },
   maxLength: { code: ErrorCode.TooLong, params: ([max,]) => ({ max: Number(max), }), },
   minLength: { code: ErrorCode.TooShort, params: ([min,]) => ({ min: Number(min), }), },
   isUuid: { code: ErrorCode.InvalidId, },

@@ -13,6 +13,7 @@ User ──< user_roles >── Role (permissions: Permission[], rolePriority)
 Lesson ──> LessonsGroup? (необов'язково)       LessonsGroup ──> createdByTeacher?, department?
    │──> LessonType (обов'язково)
    │──> Discipline? ──< discipline_teachers >── Teacher;  Discipline ──> Department (власник), createdByTeacher?
+   │                 └──< discipline_materials (createdByTeacher?)
    │──> Semester?
    ├──< lesson_departments >── Department
    ├──< teacher_lesson (teacherId) >── Teacher
@@ -35,6 +36,7 @@ PasswordResetToken ──> User
 | `LessonTypeEntity` | `lesson_types` | Тип заняття (лекція, практичне тощо): унікальна `name` (точний збіг, 2–100). Тип, що використовується, видалити не можна (`ON DELETE RESTRICT`, 409 `lesson-type-in-use`) |
 | `DisciplineEntity` | `disciplines` | Дисципліна належить **одній кафедрі**: `departmentId` (обов'язковий, `ON DELETE RESTRICT` — кафедру з дисциплінами видалити не можна, змінити кафедру дисципліни не можна). `name` (2–150) унікальна **в межах кафедри** (`UNIQUE (department_id, name)`, точний збіг; у різних кафедр назви можуть збігатися). `createdByTeacherId?` — автор, лише для показу, прав не дає (`null` — створена в адмінці або автора видалено; `ON DELETE SET NULL`), `createdAt`. Видалення дисципліни лишає її заняття без дисципліни (`ON DELETE SET NULL`) |
 | `DisciplineTeacherEntity` | `discipline_teachers` | Склад дисципліни: викладачі з будь-яких кафедр. PK (`discipline_id`, `teacher_id`), каскад з обох боків |
+| `DisciplineMaterialEntity` | `discipline_materials` | Навчальний матеріал дисципліни — посилання `https://`: `title` (1–200), `url` (нормалізований, ≤ 2048), `description?` (≤ 2000), `createdByTeacherId?` (автор; `null` — додано в адмінці або автора видалено, `ON DELETE SET NULL`), `createdAt`, `updatedAt`. Видаляється разом з дисципліною (`ON DELETE CASCADE`). Не більше 200 на дисципліну. Студентам не показується |
 | `LessonEntity` | `lessons` | Одне заняття: `date`, `duration` (хв, ≥5), `note`, `visibility`, `lessonTypeId` (обов'язковий), `disciplineId?`, `semesterId?` (асоціація; видалення семестру лишає заняття без семестру — `ON DELETE SET NULL`), `lessonGroupId?`. Окремого «перенесення» немає: щоб перенести заняття, редагують його `date` |
 | `LessonDepartmentEntity` | `lesson_departments` | Кафедри заняття (0..N). Завідувач кожної з них редагує заняття й бачить його |
 | `TeacherLessonEntity` | `teacher_lesson` | Викладачі заняття. Усі рівні: кожен може редагувати заняття |
@@ -127,12 +129,30 @@ canManageRole(A, R) = rank(A) > R.rolePriority ∧ (isAdmin(A) ∨ R.permissions
 | Обрати дисципліну заняття | викладач у складі цієї дисципліни або завідувач її кафедри; адмінка — будь-яку (див. [Хто редагує](#хто-редагує)) |
 
 - Порядок перевірок: не завідувач на `/disciplines*` (крім `usable`) → 403 `discipline-forbidden` **до** пошуку дисципліни; далі 404 `discipline-not-found`; дисципліна іншої кафедри (`GET /:id`, `PUT`, `DELETE`) → 403 `discipline-forbidden` (дисципліни не секретні, тож не 404); потім `discipline-name-taken` (409, `field: name`, у межах кафедри дисципліни) / `teachers-not-found` (400, `field: teacherIds`).
-- Відповідь — `{ id, name, departmentId, departmentName, createdByTeacherId, createdByTeacherName, teachers: { id, name, departmentId, departmentName }[] (за ПІБ), lessonsCount, canEdit }`. `canEdit` (перейменувати, склад, видалити) = кафедра дисципліни — та, яку очолює actor. Склад і `lessonsCount` списку — по одному запиту на сторінку.
+- Відповідь — `{ id, name, departmentId, departmentName, createdByTeacherId, createdByTeacherName, teachers: { id, name, departmentId, departmentName }[] (за ПІБ), lessonsCount, materialsCount, canEdit }`. `canEdit` (перейменувати, склад, видалити) = кафедра дисципліни — та, яку очолює actor. Склад, `lessonsCount` і `materialsCount` списку — по одному запиту на сторінку.
 - `GET /disciplines` — дисципліни кафедри, яку я очолюю; `search`, сортування `name, id`.
 - `GET /disciplines/usable` — дисципліни, які я можу обрати в занятті: де я у складі, плюс усі дисципліни кафедри, яку я очолюю; без профілю викладача — `[]`. Формат — як у довідника: `{ id, name, departmentId, departmentName }[]`, за `name`, потім `departmentName`.
 - Поза своєю кафедрою дисципліна підписується «Назва — Кафедра» (фільтри, селект, деталі заняття; складає клієнт, у xlsx — сервер).
 - `name` — 2–150, унікальна в межах кафедри (точний збіг). `teacherIds` — ≤ 500, унікальні UUID, порожній масив дозволено. `PUT /:id/teachers` — **повний** склад (заміна в транзакції).
-- Видалення: заняття лишаються без дисципліни (`ON DELETE SET NULL`); попередження з `lessonsCount` показує клієнт.
+- Видалення: заняття лишаються без дисципліни (`ON DELETE SET NULL`), матеріали видаляються (`ON DELETE CASCADE`); попередження з `lessonsCount` і `materialsCount` показує клієнт.
+
+### Навчальні матеріали
+
+Матеріал — посилання на зовнішній ресурс, прив'язане до дисципліни. Сервер посилання **ніколи не відкриває** (не завантажує, не робить прев'ю), лише зберігає й віддає. Студентам матеріали недоступні.
+
+| Дія (домен викладачів) | Хто |
+|---|---|
+| Бачити матеріали дисципліни, додавати | викладач у складі дисципліни або завідувач її кафедри |
+| Редагувати, видаляти матеріал | автор (`createdByTeacherId = actor.teacherId`) або завідувач кафедри дисципліни — і лише поки бачить дисципліну |
+| Адмінка | `read_disciplines` — бачити; `manage_disciplines` — додавати, редагувати, видаляти будь-які |
+
+- Хто не бачить матеріали дисципліни (студент, викладач поза складом, завідувач іншої кафедри) — для нього дисципліни не існує: 404 `discipline-not-found` на всіх ендпоінтах матеріалів; неіснуюча дисципліна — та сама 404. Порядок: дисципліна → 404 `material-not-found` (матеріал не цієї дисципліни) → 403 `material-edit-forbidden` → ліміт / запис.
+- Матеріал шукається одним запитом за парою (`id`, `discipline_id`), `UPDATE` / `DELETE` — за тим самим предикатом (SEC-051). `disciplineId` — лише зі шляху; автор — лише з actor-а (адмінка — `null`), на `PUT` не змінюється.
+- Відповідь — `{ id, disciplineId, title, url, description, createdByTeacherId, createdByTeacherName, createdAt, updatedAt, canEdit }`. `canEdit` у домені викладачів — за правилом редагування вище; в адмінці — є `manage_disciplines` (або `admin`) у токені.
+- Body `POST` / `PUT` (повна заміна): `title` (trim, 1–200), `url` (trim, ≤ 2048, `IsSafeHttpsUrl`), `description?` (≤ 2000; порожній рядок → `null`).
+- `IsSafeHttpsUrl` (`src/shared/validation/`, SEC-052): розбір WHATWG `URL`, лише `https:`, без логіна / пароля, непорожній host, без пробілів, керівних символів і `\`; довжина ≤ 2048 і до, і після нормалізації. Зберігається `href` (IDN — punycode). Порт, query, фрагмент, IP і `localhost` дозволені. Помилка — код поля `invalid-url`.
+- Ліміт: 200 матеріалів на дисципліну → 409 `materials-limit-reached` (`params.max`). Підрахунок і вставка — в одній транзакції з блокуванням рядка дисципліни (`FOR UPDATE`, SEC-054).
+- `GET /disciplines/my` — дисципліни, де я у складі (без вимоги завідування; без профілю викладача — `[]`): `{ id, name, departmentId, departmentName, materialsCount }[]`, за назвою, потім кафедрою.
 
 ## Заняття — правила доступу
 
@@ -218,8 +238,9 @@ canManageRole(A, R) = rank(A) > R.rolePriority ∧ (isAdmin(A) ∨ R.permissions
 | `LessonAccessService` | Правила домену викладачів: actor, `canEdit`, `canSee`, `applyVisibility`, групи, assert-и |
 | `LessonsService` / `LessonsGroupsService` | Логіка **без перевірок доступу**: CRUD, `buildLessonsQuery`, `getPage` / `getList`, серії. Адмін-контролери викликають їх напряму |
 | `ManagedLessonsService` / `ManagedLessonGroupsService` | Домен викладачів: спершу правила, потім базові сервіси, і `canEdit` перераховується для actor-а |
-| `DisciplineAccessService` (модуль `disciplines`) | Правила дисциплін домену викладачів: завідування (`canManage`), керування дисципліною своєї кафедри (`canEdit` / `assertCanEdit`, прапорець `canEdit` — `withFlags`), вибір дисципліни заняття (`canUseDiscipline` / `assertCanUseDiscipline` / `applyUsable`). Живе в окремому `DisciplineAccessModule`, який імпортують і `LessonModule`, і `DisciplinesModule` — так модулі не утворюють циклу (`DisciplinesModule` імпортує `LessonModule` заради actor-а) |
+| `DisciplineAccessService` (модуль `disciplines`) | Правила дисциплін домену викладачів: завідування (`canManage`), керування дисципліною своєї кафедри (`canEdit` / `assertCanEdit`, прапорець `canEdit` — `withFlags`), вибір дисципліни заняття (`canUseDiscipline` / `assertCanUseDiscipline` / `applyUsable`), матеріали (`canSeeMaterials` / `assertCanSeeMaterials` → 404, `canEditMaterial` / `assertCanEditMaterial` → 403, прапорець — `withMaterialFlags`). Живе в окремому `DisciplineAccessModule`, який імпортують і `LessonModule`, і `DisciplinesModule` — так модулі не утворюють циклу (`DisciplinesModule` імпортує `LessonModule` заради actor-а) |
 | `DisciplinesService` / `ManagedDisciplinesService` | Дисципліни без перевірок доступу (адмін-контролер напряму) / домен викладачів: спершу правила, потім базовий сервіс, прапорці для actor-а |
+| `DisciplineMaterialsService` / `ManagedDisciplineMaterialsService` | Матеріали без перевірок доступу (адмін-контролер напряму; `canEdit` адмінки — з дозволів токена) / домен викладачів: дисципліна → видимість → матеріал → право редагування, прапорці для actor-а; також `GET /disciplines/my` |
 | `MyLessonsService` | `/lessons/my`: базовий запит + `applyScope` |
 | `StatsService` (модуль `stats`) | `/stats/overview`: персональні лічильники — `applyScope` окремо для `teaching` і `studying`, загальні — без правил доступу |
 | `LessonsExportDataService` / `LessonExportsService` (модуль `lesson-exports`) | Джерело занять експорту визначає ендпоінт: `department` — базовий запит + `applyScope(department)`, `admin` — базовий запит без правил видимості. Хто може експортувати в домені викладачів — `LessonAccessService.assertCanExport`; адмін-ендпоінт — лише `PermissionsGuard`, без `LessonAccessService`. `LessonExportsService` — спільні для обох ендпоінтів перевірки, слоти, дедлайн і потік файлу у відповідь |
@@ -320,7 +341,7 @@ canManageRole(A, R) = rank(A) > R.rolePriority ∧ (isAdmin(A) ∨ R.permissions
 - `code` — значення `ErrorCode` (`src/shared/models/error-code.enum.ts`), kebab-case. **Текст для користувача складає фронт за кодом** (i18n); `message` — англійський fallback для невідомого коду й логів, завжди рядок.
 - `params` — підстановки для перекладу (`{ count, max }` у `export-too-many-lessons`).
 - `errors[]` — `{ field, code, message, params? }`: помилки валідації й бізнес-помилки, що стосуються поля. `field` — шлях у DTO через крапку, елементи масиву — індексом (`lesson.teacherIds`, `dates.2`). Перевірки, спільні для кількох ендпоінтів (вчителі й кафедри заняття), дають шлях відносно об'єкта заняття (`teacherIds`), навіть коли в DTO він вкладений (`lesson.teacherIds`).
-- **Валідація** (`validationExceptionFactory`) → 400 `validation-failed`, по одній помилці на поле. Коди: значення немає → `required`; `isEmail` → `invalid-email`; `maxLength` / `minLength` → `too-long` / `too-short` (`max` / `min`; `MinLength(1)` → `required`); `isUuid` → `invalid-id`; `isDate`, `isDateString` → `invalid-date`; `isPeriodEnd` → `invalid-period` (`maxDays`); `min` / `max` → `too-small` / `too-large`; `arrayMinSize` / `arrayMaxSize` → `too-few` / `too-many`; `arrayUnique` → `duplicates`; `isEnum`, `isIn` → `invalid-option`; решта → `invalid-value`.
+- **Валідація** (`validationExceptionFactory`) → 400 `validation-failed`, по одній помилці на поле. Коди: значення немає → `required`; `isEmail` → `invalid-email`; `isSafeHttpsUrl` → `invalid-url`; `maxLength` / `minLength` → `too-long` / `too-short` (`max` / `min`; `MinLength(1)` → `required`); `isUuid` → `invalid-id`; `isDate`, `isDateString` → `invalid-date`; `isPeriodEnd` → `invalid-period` (`maxDays`); `min` / `max` → `too-small` / `too-large`; `arrayMinSize` / `arrayMaxSize` → `too-few` / `too-many`; `arrayUnique` → `duplicates`; `isEnum`, `isIn` → `invalid-option`; решта → `invalid-value`.
 - **Бізнес-помилки** — `AppException` і підкласи (`AppBadRequestException`, `AppForbiddenException`, `AppNotFoundException`, `AppConflictException`), `field` — коли помилку можна показати біля поля. «Вже існує» — 409.
 - **Без коду** (`HttpException` Nest, throttler, 401 стратегій JWT) — код за статусом: `bad-request`, `unauthorized`, `forbidden`, `not-found`, `conflict`, `too-many-requests`, `service-unavailable`.
 - **Страховка БД**: `EntityNotFoundError` → 404 `not-found`; порушення unique / FK → 409 `conflict`; невалідний UUID / значення в запиті → 400 `bad-request`. Інше → 500 `internal-error` з `message: 'Internal server error'`; деталі винятку — лише в лог.
@@ -352,9 +373,12 @@ canManageRole(A, R) = rank(A) > R.rolePriority ∧ (isAdmin(A) ∨ R.permissions
 | `lesson-type-not-found` | 404 (ендпоінти `/lesson-types/:id`) · 400 (посилання із заняття) | 400 — `lessonTypeId` |
 | `lesson-type-name-taken` | 409 | `name` |
 | `lesson-type-in-use` | 409 | — (`params.count` — кількість занять) |
-| `discipline-not-found` | 404 (ендпоінти `/disciplines/:id`, `/admin/disciplines/:id`) · 400 (посилання із заняття) | 400 — `disciplineId` |
+| `discipline-not-found` | 404 (ендпоінти `/disciplines/:id`, `/admin/disciplines/:id`, матеріали — і для невидимої дисципліни) · 400 (посилання із заняття) | 400 — `disciplineId` |
 | `discipline-name-taken` | 409 | `name` (у межах кафедри) |
 | `discipline-forbidden` | 403 | — (ендпоінти `/disciplines*`) · `disciplineId` (заняття) |
+| `material-not-found` | 404 | — |
+| `material-edit-forbidden` | 403 | — |
+| `materials-limit-reached` | 409 | — (`params.max`) |
 | `semester-not-found` | 404 (ендпоінти семестрів) · 400 (посилання із заняття) | 400 — `semesterId` |
 | `semester-overlap` | 409 | `dateFrom` (`POST` / `PUT /:id`; у `periods` — без поля); `params: { name, dateFrom, dateTo }` (без `params`, якщо спрацював constraint БД) |
 | `export-not-available`, `export-head-only` | 403 | — |
@@ -378,9 +402,13 @@ canManageRole(A, R) = rank(A) > R.rolePriority ∧ (isAdmin(A) ∨ R.permissions
 
 **lesson-types** — `GET /` (`page`, `pageSize` ≤ 100, `search`; рядок з `lessonsCount`; за `name, id`), `GET /:id` (read/manage_lesson_types) · `POST /`, `PUT /:id` (→ `boolean`), `DELETE /:id` (→ видалений; зайнятий — 409 `lesson-type-in-use`) (manage_lesson_types)
 
-**disciplines** (домен викладачів, 🔑 + [правила](#дисципліни)) — `GET /` (дисципліни моєї кафедри; `page`, `pageSize` ≤ 100, дефолт 20, `search`; за `name, id`), `GET usable` (`{ id, name, departmentId, departmentName }[]`), `GET /:id`, `POST /` (`{ name, teacherIds? }`, кафедра — моя), `PUT /:id` (перейменувати → item), `PUT /:id/teachers` (повний склад → item), `DELETE /:id` (→ видалена)
+**disciplines** (домен викладачів, 🔑 + [правила](#дисципліни)) — `GET /` (дисципліни моєї кафедри; `page`, `pageSize` ≤ 100, дефолт 20, `search`; за `name, id`), `GET usable` (`{ id, name, departmentId, departmentName }[]`), `GET my` (мої дисципліни з `materialsCount`, без вимоги завідування), `GET /:id`, `POST /` (`{ name, teacherIds? }`, кафедра — моя), `PUT /:id` (перейменувати → item), `PUT /:id/teachers` (повний склад → item), `DELETE /:id` (→ видалена)
 
 **admin/disciplines** — `GET /`, `GET /:id` (read/manage_disciplines) · `POST /`, `PUT /:id`, `PUT /:id/teachers`, `DELETE /:id` (manage_disciplines). Ті самі відповіді, `canEdit = true`. `GET /` + фільтр `departmentIds[]` (≤ 100), за `name, departmentName, id`; `POST /` body `{ name, departmentId, teacherIds? }` (`departmentId` обов'язковий); `PUT /:id` — лише `{ name }`
+
+**disciplines/:disciplineId/materials** (домен викладачів, 🔑 + [правила](#навчальні-матеріали)) — `GET /` (`createdAt DESC, id DESC`, без пагінації), `POST /` (`{ title, url, description? }` → 201 item), `PUT /:materialId` (повна заміна → item), `DELETE /:materialId` (→ видалений)
+
+**admin/disciplines/:disciplineId/materials** — `GET /` (read/manage_disciplines) · `POST /`, `PUT /:materialId`, `DELETE /:materialId` (manage_disciplines). Ті самі body й відповіді, ліміт 200; автор `null`
 
 **student-groups** — `GET` (read/manage_groups) · `POST/PUT/DELETE` (manage_groups)
 
