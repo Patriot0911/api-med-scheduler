@@ -5,6 +5,7 @@ import { TeacherLessonEntity } from 'src/modules/lesson/entities/teacher-lesson.
 import { StudentGroupLessonEntity } from 'src/modules/lesson/entities/student-group-lesson.entity';
 import { LessonDepartmentEntity } from 'src/modules/lesson/entities/lesson-department.entity';
 import { LessonsGroupEntity } from 'src/modules/lesson/entities/lessons-group.entity';
+import { LessonTypeEntity } from 'src/modules/lesson-types/entities/lesson-type.entity';
 import { LessonExportsController } from './controllers/lesson-exports.controller';
 import { AdminLessonExportsController } from './controllers/admin-lesson-exports.controller';
 import { LessonExportsService } from './services/lesson-exports.service';
@@ -21,6 +22,7 @@ import { UserThrottlerGuard } from './guards/user-throttler.guard';
       StudentGroupLessonEntity,
       LessonDepartmentEntity,
       LessonsGroupEntity,
+      LessonTypeEntity,
     ]),
   ],
   controllers: [LessonExportsController, AdminLessonExportsController,],

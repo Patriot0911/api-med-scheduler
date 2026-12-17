@@ -88,6 +88,13 @@ export class LessonExportParamsRequestDto implements ILessonExportParamsModel {
   @IsUUID('all', { each: true, })
   semesterIds?: string[];
 
+  @ApiPropertyOptional({ type: [String,], })
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(MAX_IDS)
+  @IsUUID('all', { each: true, })
+  lessonTypeIds?: string[];
+
   @ApiPropertyOptional({ enum: LessonVisibility, })
   @IsOptional()
   @IsEnum(LessonVisibility)

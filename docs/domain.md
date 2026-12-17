@@ -11,6 +11,7 @@ User ──< user_roles >── Role (permissions: Permission[], rolePriority)
  └── 0..1 Student ──> 0..1 StudentGroup ──< student_group_tags >── GroupTag
 
 Lesson ──> LessonsGroup? (необов'язково)       LessonsGroup ──> createdByTeacher?, department?
+   │──> LessonType (обов'язково)
    │──> Semester?
    ├──< lesson_departments >── Department
    ├──< teacher_lesson (teacherId) >── Teacher
@@ -30,7 +31,8 @@ PasswordResetToken ──> User
 | `GroupTagEntity` | `group_tags` | Мітка групи (форма навчання, спеціальність тощо) |
 | `SemesterEntity` | `semesters` | Навчальний період: дні `dateFrom`–`dateTo` включно (`date`, `YYYY-MM-DD`). Одночасно — щонайбільше один семестр, див. [Семестри](#семестри) |
 | `LessonsGroupEntity` | `lessons_group` | Серія або логічно пов'язані заняття («Анатомія, лекція»). Має творця-викладача і, за бажанням, кафедру. Заняттю група не обов'язкова; видалення групи лишає її заняття без групи (`ON DELETE SET NULL`) |
-| `LessonEntity` | `lessons` | Одне заняття: `date`, `duration` (хв, ≥5), `note`, `visibility`, `semesterId?` (асоціація; видалення семестру лишає заняття без семестру — `ON DELETE SET NULL`), `lessonGroupId?`. Окремого «перенесення» немає: щоб перенести заняття, редагують його `date` |
+| `LessonTypeEntity` | `lesson_types` | Тип заняття (лекція, практичне тощо): унікальна `name` (точний збіг, 2–100). Тип, що використовується, видалити не можна (`ON DELETE RESTRICT`, 409 `lesson-type-in-use`) |
+| `LessonEntity` | `lessons` | Одне заняття: `date`, `duration` (хв, ≥5), `note`, `visibility`, `lessonTypeId` (обов'язковий), `semesterId?` (асоціація; видалення семестру лишає заняття без семестру — `ON DELETE SET NULL`), `lessonGroupId?`. Окремого «перенесення» немає: щоб перенести заняття, редагують його `date` |
 | `LessonDepartmentEntity` | `lesson_departments` | Кафедри заняття (0..N). Завідувач кожної з них редагує заняття й бачить його |
 | `TeacherLessonEntity` | `teacher_lesson` | Викладачі заняття. Усі рівні: кожен може редагувати заняття |
 | `StudentGroupLessonEntity` | `student_group_lesson` | Групи, для яких проводиться заняття |
@@ -47,6 +49,7 @@ PasswordResetToken ──> User
 | `read_roles` / `manage_roles` | Довідник ролей і дозволів / CRUD ролей (`GET /roles` вимагає `manage_roles`) |
 | `read_groups` / `manage_groups` | Студентські групи та теги |
 | `read_departments` / `manage_departments` | Кафедри, завідувач, склад кафедри |
+| `read_lesson_types` / `manage_lesson_types` | Довідник типів занять (`/lesson-types`): перегляд / CRUD. Обирати тип у занятті може кожен, хто створює заняття, — дозвіл для цього не потрібен |
 | `read_lessons` / `manage_lessons` | Адмін-панель занять (`/admin/lessons*`): перегляд / усі зміни. У домені викладачів дозволи не діють |
 | `read_comments`, `manage_comments` | Оголошені, але в коді поки не перевіряються |
 
@@ -126,6 +129,7 @@ canManageRole(A, R) = rank(A) > R.rolePriority ∧ (isAdmin(A) ∨ R.permissions
 - кафедри (`departmentIds`, 0..N) — лише кафедри викладачів цього заняття (свою й співвикладачів), щоб заняття не можна було передати непов'язаній кафедрі та її завідувачу. Перевіряються лише **додані** кафедри: наявні лишаються, навіть якщо їхній викладач пішов із заняття. Адмін ставить будь-які (`LessonAccessService.assertCanAddLessonDepartments`);
 - співвикладачі можуть бути з будь-якої кафедри;
 - група занять **необов'язкова**: це зв'язка для серій і логічно пов'язаних занять, а не атрибут кожного заняття. `lessonGroupId` (якщо є) — група, яку автор може використати; `null` у `PATCH` виймає заняття з групи;
+- `lessonTypeId` **обов'язковий** у створенні (будь-який наявний тип, доступ до типу не обмежується); у `PATCH` — опційний, але не `null` (400 `validation-failed`). Неіснуючий тип — 400 `lesson-type-not-found`, `field: lessonTypeId`, до запису;
 - `semesterId` опційний (`null` — без семестру); сервер перевіряє лише, що семестр існує (інакше 400 `semester-not-found`, `field: semesterId`). Відповідність дати заняття періоду семестру **не** перевіряється: заняття може належати семестру й поза його межами (додаткова сесія, перескладання).
 
 Інваріанти: у заняття завжди є хоча б один викладач, і всі вони існують (`LessonsService.assertTeachersExist`). Викладач може прибрати себе із заняття і після цього втрачає доступ.
@@ -141,7 +145,7 @@ canManageRole(A, R) = rank(A) > R.rolePriority ∧ (isAdmin(A) ∨ R.permissions
 
 Кожне заняття у відповіді має `canEdit` для поточного користувача (у адмін-панелі завжди `true`).
 
-Крім id (`teacherIds`, `studentGroupIds`, `departmentIds`, `lessonGroupId`) заняття у відповіді несе назви для показу: `teachers` / `studentGroups` / `departments` (`{ id, name }[]`), `lessonGroupName`, `semesterName`. Тож клієнтам, зокрема анонімному `/schedule`, довідники не потрібні.
+Крім id (`teacherIds`, `studentGroupIds`, `departmentIds`, `lessonGroupId`, `lessonTypeId`) заняття у відповіді несе назви для показу: `teachers` / `studentGroups` / `departments` (`{ id, name }[]`), `lessonGroupName`, `semesterName`, `lessonTypeName` (завжди є). Тож клієнтам, зокрема анонімному `/schedule`, довідники не потрібні.
 
 ### Мої заняття (`LessonScope`)
 
@@ -164,7 +168,7 @@ canManageRole(A, R) = rank(A) > R.rolePriority ∧ (isAdmin(A) ∨ R.permissions
 |---|---|
 | `dateFrom`, `dateTo` | межі `lessons.date`; за нею ж сортуються всі списки |
 | `search` | `ILIKE` за назвою й нотаткою заняття, назвою групи занять (курсу), ПІБ викладачів, назвами студентських груп |
-| `teacherIds[]`, `studentGroupIds[]`, `departmentIds[]`, `lessonGroupIds[]`, `semesterIds[]` | за відповідними зв'язками |
+| `teacherIds[]`, `studentGroupIds[]`, `departmentIds[]`, `lessonGroupIds[]`, `semesterIds[]`, `lessonTypeIds[]` | за відповідними зв'язками (`search` тип не враховує) |
 | `withoutLessonGroup` | лише заняття без групи (`true` / `1`) |
 | `groupTagIds[]` | заняття, де хоча б одна студентська група має один із тегів |
 | `visibility` | звужує те, що користувач і так бачить |
@@ -197,9 +201,9 @@ canManageRole(A, R) = rank(A) > R.rolePriority ∧ (isAdmin(A) ∨ R.permissions
 
 ### Серії занять
 
-- `POST /lessons-groups/with-lessons` — нова група й заняття на кожну з дат: `{ lessonGroup: { name, note? }, lesson: <поля POST /lessons без date і lessonGroupId>, dates: Date[] (1–200) }`. Дати — готовий список: правило повторення (щодня, по днях тижня, раз на два тижні, вручну) будує клієнт, тож сервер створює рівно те, що користувач бачив у попередньому перегляді; дублікати відкидаються, заняття йдуть за датою. Ті самі правила, що й для одного заняття (автор серед викладачів, кафедри викладачів); усі посилання (викладачі, кафедри, семестр) перевіряються до запису групи. Автор — `createdByTeacherId` групи, кафедри в групи немає.
+- `POST /lessons-groups/with-lessons` — нова група й заняття на кожну з дат: `{ lessonGroup: { name, note? }, lesson: <поля POST /lessons без date і lessonGroupId>, dates: Date[] (1–200) }`. Дати — готовий список: правило повторення (щодня, по днях тижня, раз на два тижні, вручну) будує клієнт, тож сервер створює рівно те, що користувач бачив у попередньому перегляді; дублікати відкидаються, заняття йдуть за датою. Ті самі правила, що й для одного заняття (автор серед викладачів, кафедри викладачів); `lesson.lessonTypeId` обов'язковий — усі заняття серії отримують цей тип; усі посилання (викладачі, кафедри, семестр, тип) перевіряються до запису групи. Автор — `createdByTeacherId` групи, кафедри в групи немає.
 - `POST /lessons-groups/:lessonGroupId/lessons` — заняття в **наявну** групу на кожну з дат: `{ lesson, dates }` (той самий формат без `lessonGroup`). Крім правил заняття, автор має могти використати групу (`canUseGroup`). `GET /lessons-groups/my` — групи, автор яких я (`{ id, name }[]` для вибору наявної групи у формі).
-- `POST /lessons-groups/generate-series` — копіює наявне заняття (`baseLessonId`) на нові дати: `dates[]` або `intervalDays` + `repeatCount` (нові заняття **після** базового). Копіюються викладачі, групи, кафедри, видимість. Базове заняття має бути в групі (інакше 400): серія живе в групі.
+- `POST /lessons-groups/generate-series` — копіює наявне заняття (`baseLessonId`) на нові дати: `dates[]` або `intervalDays` + `repeatCount` (нові заняття **після** базового). Копіюються викладачі, групи, кафедри, видимість, тип заняття. Базове заняття має бути в групі (інакше 400): серія живе в групі.
 - **Семестр занять серії** — `semesterMode` у корені body (поруч із `dates` / `lesson`; у `generate-series` — з `baseLessonId`), дефолт `fixed`:
   - `none` — усі заняття без семестру;
   - `fixed` — у всіх той самий семестр: `lesson.semesterId` (у `generate-series` — семестр базового заняття), `null` → без семестру;
@@ -229,6 +233,7 @@ canManageRole(A, R) = rank(A) > R.rolePriority ∧ (isAdmin(A) ∨ R.permissions
 - **Джерело визначає ендпоінт (+ `scope`)**, не клієнтські фільтри: фільтри `params` лише звужують його. Вид `filtered_list` — список із тими самими фільтрами, що й у відповідному `GET`; період `dateFrom`–`dateTo` обов'язковий (≤ 366 днів). Невідомий вид / scope — відмова (default-deny, SEC-029).
 - **Спільне для обох**: throttler (один лічильник на користувача для обох ендпоінтів), слоти, ліміт занять, дедлайн і потік.
 - **Порядок, усе до першого байта** (помилки — звичайний JSON): throttler 10 запитів / 60 с на користувача (429) → валідація (400) → доступ (403: `assertCanExport` або `PermissionsGuard`, в адмінці він іде ще до throttler-а) → якщо клієнт уже закрив з'єднання — нічого не робиться, слот не захоплюється → один експорт одночасно на користувача (вже є активний — 429 `export-in-progress`) → слот семафора `EXPORTS_MAX_CONCURRENT` (дефолт 2, немає вільного — 503) → `COUNT` тим самим запитом, понад `EXPORTS_MAX_LESSONS` (дефолт 20 000) — 400 → заголовки й потік (200).
+- **Колонки** (`params.columns`, порядок файлу): `date`, `startTime`, `endTime`, `duration`, `name`, `lessonType` («Тип» / «Type»), `lessonGroup`, `teachers`, `studentGroups`, `departments`, `visibility`, `note`; без `columns` — усі, крім `visibility`. Фільтри `params` — ті самі, що в `GET`, id-масиви ≤ 100.
 - **Генерація** — порціями по 500 за `(date, id)`; між порціями очікується `drain` відповіді. Обрив клієнта зупиняє читання з БД. Дедлайн 120 с стартує одразу після захоплення слоту й покриває `COUNT`: спрацював до заголовків — 503 JSON, після — з'єднання обривається, як і за будь-якої помилки після першого байта (JSON уже неможливий, SEC-026). Слот користувача й слот семафора звільняються завжди.
 
 ## Семестри
@@ -314,6 +319,9 @@ canManageRole(A, R) = rank(A) > R.rolePriority ∧ (isAdmin(A) ∨ R.permissions
 | `lessons-not-found` | 400 | `lessonIds` |
 | `lessons-not-taught` | 403 | `lessonIds` |
 | `lesson-not-in-group`, `recurrence-invalid` | 400 | — |
+| `lesson-type-not-found` | 404 (ендпоінти `/lesson-types/:id`) · 400 (посилання із заняття) | 400 — `lessonTypeId` |
+| `lesson-type-name-taken` | 409 | `name` |
+| `lesson-type-in-use` | 409 | — (`params.count` — кількість занять) |
 | `semester-not-found` | 404 (ендпоінти семестрів) · 400 (посилання із заняття) | 400 — `semesterId` |
 | `semester-overlap` | 409 | `dateFrom` (`POST` / `PUT /:id`; у `periods` — без поля); `params: { name, dateFrom, dateTo }` (без `params`, якщо спрацював constraint БД) |
 | `export-not-available`, `export-head-only` | 403 | — |
@@ -334,6 +342,8 @@ canManageRole(A, R) = rank(A) > R.rolePriority ∧ (isAdmin(A) ∨ R.permissions
 **roles** — CRUD `/roles` (manage_roles)
 
 **departments** — `GET /`, `GET /:id` (read/manage_departments) · `POST`, `PUT /:id`, `PUT /:id/head`, `PUT /:id/teachers`, `DELETE /:id` (manage_departments)
+
+**lesson-types** — `GET /` (`page`, `pageSize` ≤ 100, `search`; рядок з `lessonsCount`; за `name, id`), `GET /:id` (read/manage_lesson_types) · `POST /`, `PUT /:id` (→ `boolean`), `DELETE /:id` (→ видалений; зайнятий — 409 `lesson-type-in-use`) (manage_lesson_types)
 
 **student-groups** — `GET` (read/manage_groups) · `POST/PUT/DELETE` (manage_groups)
 
@@ -357,4 +367,4 @@ canManageRole(A, R) = rank(A) > R.rolePriority ∧ (isAdmin(A) ∨ R.permissions
 
 **health** 🔓 — `GET /` (процес живий) · `GET ready` (є з'єднання з БД; інакше 500). Для Docker HEALTHCHECK і deploy-скрипта
 
-**dictionaries** (`{ id, name }[]`) — `permissions`, `roles` (read/manage_roles) · `group-tags`, `group`, `semesters` (`{ id, name, dateFrom, dateTo }` за `dateFrom`), `lesson-groups`, `teachers` (`{ id, name, departmentId }`), `departments` 🔑 (фільтри занять для всіх)
+**dictionaries** (`{ id, name }[]`) — `permissions`, `roles` (read/manage_roles) · `group-tags`, `group`, `semesters` (`{ id, name, dateFrom, dateTo }` за `dateFrom`), `lesson-groups`, `teachers` (`{ id, name, departmentId }`), `departments`, `lesson-types` (за назвою) 🔑 (фільтри занять для всіх)

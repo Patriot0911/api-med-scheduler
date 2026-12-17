@@ -4,6 +4,7 @@ export enum LessonExportColumn {
   END_TIME = 'endTime',
   DURATION = 'duration',
   NAME = 'name',
+  LESSON_TYPE = 'lessonType',
   LESSON_GROUP = 'lessonGroup',
   TEACHERS = 'teachers',
   STUDENT_GROUPS = 'studentGroups',

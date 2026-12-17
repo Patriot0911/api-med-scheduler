@@ -11,6 +11,7 @@ import { LessonsGroupEntity } from '../entities/lessons-group.entity';
 import { LessonDepartmentEntity } from '../entities/lesson-department.entity';
 import { DepartmentEntity } from 'src/modules/departments/entities/department.entity';
 import { SemesterEntity } from 'src/modules/semester/entities/semester.entity';
+import { LessonTypeEntity } from 'src/modules/lesson-types/entities/lesson-type.entity';
 import { IEditLessonModel } from '../models/lessons/edit-lesson.model';
 import { TeacherLessonEntity } from '../entities/teacher-lesson.entity';
 import { StudentGroupLessonEntity } from '../entities/student-group-lesson.entity';
@@ -27,6 +28,7 @@ const ITEM_RELATIONS: FindOptionsRelations<LessonEntity> = {
   lessonDepartments: { department: true, },
   lessonGroup: true,
   semester: true,
+  lessonType: true,
 };
 
 /**
@@ -50,6 +52,8 @@ export class LessonsService {
     private lessonDepartmentRepository: Repository<LessonDepartmentEntity>,
     @InjectRepository(DepartmentEntity)
     private departmentsRepository: Repository<DepartmentEntity>,
+    @InjectRepository(LessonTypeEntity)
+    private lessonTypesRepository: Repository<LessonTypeEntity>,
     private readonly lessonsMapper: LessonsMapper,
   ) {}
 
@@ -73,6 +77,7 @@ export class LessonsService {
     const lessonDepartmentIds = await this.assertDepartmentsExist(departmentIds);
     await this.assertLessonGroupExists(data.lessonGroupId);
     await this.assertSemesterExists(semesterId);
+    await this.assertLessonTypeExists(data.lessonTypeId);
 
     const createdLesson = await this.lessonsRepository.save(
       this.lessonsRepository.create({ ...data, semesterId: semesterId ?? null, }),
@@ -101,6 +106,7 @@ export class LessonsService {
     });
     await this.assertLessonGroupExists(data.lessonGroupId);
     await this.assertSemesterExists(data.semesterId);
+    await this.assertLessonTypeExists(data.lessonTypeId);
     Object.assign(lesson, data);
 
     if (teacherIds) {
@@ -148,10 +154,19 @@ export class LessonsService {
   }
 
   /** Everything a lesson refers to, checked up front (e.g. before a series starts writing) */
-  async assertLessonRefsExist({ teacherIds, departmentIds = [], semesterId, }: Pick<ICreateLessonModel, 'teacherIds' | 'departmentIds' | 'semesterId'>): Promise<void> {
+  async assertLessonRefsExist({
+    teacherIds, departmentIds = [], semesterId, lessonTypeId,
+  }: Pick<ICreateLessonModel, 'teacherIds' | 'departmentIds' | 'semesterId' | 'lessonTypeId'>): Promise<void> {
     await this.assertTeachersExist(teacherIds);
     await this.assertDepartmentsExist(departmentIds);
     await this.assertSemesterExists(semesterId);
+    await this.assertLessonTypeExists(lessonTypeId);
+  }
+
+  async assertLessonTypeExists(lessonTypeId: string | undefined): Promise<void> {
+    if (lessonTypeId !== undefined && !await this.lessonTypesRepository.existsBy({ id: lessonTypeId, })) {
+      throw new AppBadRequestException(ErrorCode.LessonTypeNotFound, 'The lesson type does not exist', { field: 'lessonTypeId', });
+    }
   }
 
   /** Only existence: a lesson may belong to any semester, also outside its period */
@@ -190,7 +205,8 @@ export class LessonsService {
   }
 
   buildLessonsQuery({
-    dateFrom, dateTo, search, teacherIds, studentGroupIds, groupTagIds, departmentIds, lessonGroupIds, withoutLessonGroup, semesterIds, visibility,
+    dateFrom, dateTo, search, teacherIds, studentGroupIds, groupTagIds, departmentIds, lessonGroupIds, withoutLessonGroup, semesterIds, lessonTypeIds,
+    visibility,
   }: ILessonsFiltersModel): SelectQueryBuilder<LessonEntity> {
     const lessonsQb = this.lessonsRepository.createQueryBuilder('ls');
 
@@ -217,6 +233,9 @@ export class LessonsService {
     }
     if (semesterIds?.length) {
       lessonsQb.andWhere('ls.semesterId IN (:...filterSemesterIds)', { filterSemesterIds: semesterIds, });
+    }
+    if (lessonTypeIds?.length) {
+      lessonsQb.andWhere('ls.lessonTypeId IN (:...filterLessonTypeIds)', { filterLessonTypeIds: lessonTypeIds, });
     }
     if (teacherIds?.length) {
       lessonsQb.andWhere(

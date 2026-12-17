@@ -161,11 +161,11 @@ export class LessonExportsService {
 
   private normalizeParams({
     dateFrom, dateTo, search, teacherIds, studentGroupIds, groupTagIds, departmentIds, lessonGroupIds, withoutLessonGroup,
-    semesterIds, visibility, columns, tz, locale,
+    semesterIds, lessonTypeIds, visibility, columns, tz, locale,
   }: ILessonExportParamsModel): TNormalizedLessonExportParams {
     return {
       dateFrom, dateTo, search, teacherIds, studentGroupIds, groupTagIds, departmentIds, lessonGroupIds, withoutLessonGroup,
-      semesterIds, visibility,
+      semesterIds, lessonTypeIds, visibility,
       columns: columns ?? EXPORT_DEFAULT_COLUMNS,
       tz: tz ?? this.defaultTz,
       locale: locale ?? EXPORT_DEFAULT_LOCALE,

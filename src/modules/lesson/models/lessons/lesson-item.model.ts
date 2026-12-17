@@ -7,12 +7,14 @@ export interface ILessonItemModel {
   date: Date;
   duration: number;
   note: string | null;
+  lessonTypeId: string;
   semesterId: string | null;
   lessonGroupId: string | null;
   departmentIds: string[];
   teacherIds: string[];
   studentGroupIds: string[];
   // names for display, so clients (anonymous ones included) need no dictionaries
+  lessonTypeName: string;
   lessonGroupName: string | null;
   semesterName: string | null;
   departments: ILessonRefModel[];

@@ -8,6 +8,7 @@ export interface ILessonExportRowModel {
   name: string;
   note: string | null;
   visibility: LessonVisibility;
+  lessonTypeName: string;
   lessonGroupName: string | null;
   teacherNames: string[];
   studentGroupNames: string[];

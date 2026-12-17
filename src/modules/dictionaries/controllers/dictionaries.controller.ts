@@ -19,6 +19,8 @@ import { DepartmentsService } from 'src/modules/departments/services/departments
 import { IDepartmentDictionaryItem } from 'src/modules/departments/models/department-dictionary-item.model';
 import { UsersService } from 'src/modules/users/services/users.service';
 import { ITeacherDictionaryItem } from 'src/modules/users/models/teacher-dictionary-item.model';
+import { LessonTypesService } from 'src/modules/lesson-types/services/lesson-types.service';
+import { ILessonTypeDictionaryItem } from 'src/modules/lesson-types/models/lesson-type-dictionary-item.model';
 
 @ApiTags('Dictionaries')
 @Controller('api/dictionaries')
@@ -32,6 +34,7 @@ export class DictionariesController {
     private readonly lessonsGroupsService: LessonsGroupsService,
     private readonly departmentsService: DepartmentsService,
     private readonly usersService: UsersService,
+    private readonly lessonTypesService: LessonTypesService,
   ) {}
 
   @Get('permissions')
@@ -90,5 +93,12 @@ export class DictionariesController {
   @UseGuards(JwtAccessGuard)
   async getDepartmentsDictionary(): Promise<IDepartmentDictionaryItem[]> {
     return await this.departmentsService.getDepartmentsDictionary();
+  }
+
+  @Get('lesson-types')
+  @ApiBearerAuth()
+  @UseGuards(JwtAccessGuard)
+  async getLessonTypesDictionary(): Promise<ILessonTypeDictionaryItem[]> {
+    return await this.lessonTypesService.getLessonTypesDictionary();
   }
 }

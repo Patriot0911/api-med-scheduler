@@ -6,6 +6,7 @@ import { TeacherLessonEntity } from 'src/modules/lesson/entities/teacher-lesson.
 import { StudentGroupLessonEntity } from 'src/modules/lesson/entities/student-group-lesson.entity';
 import { LessonDepartmentEntity } from 'src/modules/lesson/entities/lesson-department.entity';
 import { LessonsGroupEntity } from 'src/modules/lesson/entities/lessons-group.entity';
+import { LessonTypeEntity } from 'src/modules/lesson-types/entities/lesson-type.entity';
 import { LessonsService } from 'src/modules/lesson/services/lessons.service';
 import { LessonAccessService } from 'src/modules/lesson/services/lesson-access.service';
 import { LessonScope } from 'src/modules/lesson/models/lesson-scope.enum';
@@ -37,6 +38,8 @@ export class LessonsExportDataService {
     private lessonDepartmentRepository: Repository<LessonDepartmentEntity>,
     @InjectRepository(LessonsGroupEntity)
     private lessonGroupsRepository: Repository<LessonsGroupEntity>,
+    @InjectRepository(LessonTypeEntity)
+    private lessonTypesRepository: Repository<LessonTypeEntity>,
   ) {}
 
   async countLessons(kind: LessonExportKind, source: TLessonExportSource, params: ILessonExportParamsModel): Promise<number> {
@@ -52,7 +55,7 @@ export class LessonsExportDataService {
     let cursor: Pick<LessonEntity, 'id' | 'date'> | null = null;
     for (;;) {
       const batchQb = this.buildSourceQuery(kind, source, params)
-        .select(['ls.id', 'ls.date', 'ls.duration', 'ls.name', 'ls.note', 'ls.visibility', 'ls.lessonGroupId',])
+        .select(['ls.id', 'ls.date', 'ls.duration', 'ls.name', 'ls.note', 'ls.visibility', 'ls.lessonGroupId', 'ls.lessonTypeId',])
         .orderBy('ls.date', 'ASC')
         .addOrderBy('ls.id', 'ASC')
         .limit(EXPORT_BATCH_SIZE);
@@ -100,8 +103,9 @@ export class LessonsExportDataService {
   private async toRows(lessons: LessonEntity[]): Promise<ILessonExportRowModel[]> {
     const lessonIds = lessons.map((lesson) => lesson.id);
     const lessonGroupIds = [...new Set(lessons.map((lesson) => lesson.lessonGroupId).filter((id) => id !== null)),];
+    const lessonTypeIds = [...new Set(lessons.map((lesson) => lesson.lessonTypeId)),];
 
-    const [teachers, studentGroups, departments, lessonGroups,] = await Promise.all([
+    const [teachers, studentGroups, departments, lessonGroups, lessonTypes,] = await Promise.all([
       this.teacherLessonRepository.createQueryBuilder('tl')
         .innerJoin('tl.teacher', 't')
         .innerJoin('t.user', 'u')
@@ -127,12 +131,14 @@ export class LessonsExportDataService {
       lessonGroupIds.length
         ? this.lessonGroupsRepository.find({ where: { id: In(lessonGroupIds), }, select: ['id', 'name',], })
         : Promise.resolve([]),
+      this.lessonTypesRepository.find({ where: { id: In(lessonTypeIds), }, select: ['id', 'name',], }),
     ]);
 
     const teacherNames = this.groupNames(teachers);
     const studentGroupNames = this.groupNames(studentGroups);
     const departmentNames = this.groupNames(departments);
     const lessonGroupNames = new Map(lessonGroups.map((group) => [group.id, group.name,]));
+    const lessonTypeNames = new Map(lessonTypes.map((lessonType) => [lessonType.id, lessonType.name,]));
 
     return lessons.map((lesson) => ({
       id: lesson.id,
@@ -141,6 +147,7 @@ export class LessonsExportDataService {
       name: lesson.name,
       note: lesson.note ?? null,
       visibility: lesson.visibility,
+      lessonTypeName: lessonTypeNames.get(lesson.lessonTypeId) ?? '',
       lessonGroupName: lesson.lessonGroupId ? lessonGroupNames.get(lesson.lessonGroupId) ?? null : null,
       teacherNames: teacherNames.get(lesson.id) ?? [],
       studentGroupNames: studentGroupNames.get(lesson.id) ?? [],

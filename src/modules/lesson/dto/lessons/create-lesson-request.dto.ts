@@ -9,6 +9,10 @@ export class CreateLessonRequestDto implements ICreateLessonModel {
   @IsString()
   name: string;
 
+  @ApiProperty({ description: 'Lesson type (ids from /dictionaries/lesson-types)', })
+  @IsUUID()
+  lessonTypeId: string;
+
   @ApiPropertyOptional({ nullable: true, })
   @IsOptional()
   @IsUUID()

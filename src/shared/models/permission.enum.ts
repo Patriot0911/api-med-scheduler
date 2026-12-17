@@ -18,4 +18,7 @@ export enum Permission {
 
   READ_DEPARTMENTS = 'read_departments',
   MANAGE_DEPARTMENTS = 'manage_departments',
+
+  READ_LESSON_TYPES = 'read_lesson_types',
+  MANAGE_LESSON_TYPES = 'manage_lesson_types',
 };

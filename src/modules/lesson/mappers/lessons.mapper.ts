@@ -11,11 +11,12 @@ export class LessonsMapper {
 
   entityToItem(entity: LessonEntity, canEdit: boolean): ILessonItemModel {
     const {
-      id, name, date, duration, note, semesterId, lessonGroupId,
-      teacherLessons, studentGroupLessons, lessonDepartments, visibility, lessonGroup, semester,
+      id, name, date, duration, note, semesterId, lessonGroupId, lessonTypeId,
+      teacherLessons, studentGroupLessons, lessonDepartments, visibility, lessonGroup, semester, lessonType,
     } = entity;
     return {
-      id, name, date, duration, note, visibility, canEdit,
+      id, name, date, duration, note, visibility, canEdit, lessonTypeId,
+      lessonTypeName: lessonType?.name ?? '',
       lessonGroupId: lessonGroupId ?? null,
       semesterId: semesterId ?? null,
       teacherIds: (teacherLessons ?? []).map((teacherLesson) => teacherLesson.teacherId),

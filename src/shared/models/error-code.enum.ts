@@ -57,6 +57,10 @@ export enum ErrorCode {
   LessonNotInGroup = 'lesson-not-in-group',
   RecurrenceInvalid = 'recurrence-invalid',
 
+  LessonTypeNotFound = 'lesson-type-not-found',
+  LessonTypeNameTaken = 'lesson-type-name-taken',
+  LessonTypeInUse = 'lesson-type-in-use',
+
   SemesterNotFound = 'semester-not-found',
   SemesterOverlap = 'semester-overlap',
 
