@@ -78,6 +78,13 @@ export class LessonsFiltersRequestDto implements ILessonsFiltersModel {
   lessonTypeIds?: string[];
 
   @IsOptional()
+  @Transform(toArray)
+  @IsArray()
+  @IsUUID('all', { each: true, })
+  @ApiPropertyOptional({ type: [String,], description: 'Lessons of any of these disciplines (ids from /dictionaries/disciplines)', })
+  disciplineIds?: string[];
+
+  @IsOptional()
   @IsEnum(LessonVisibility)
   @ApiPropertyOptional({
     enum: LessonVisibility,

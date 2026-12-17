@@ -7,6 +7,7 @@ import { StudentGroupLessonEntity } from 'src/modules/lesson/entities/student-gr
 import { LessonDepartmentEntity } from 'src/modules/lesson/entities/lesson-department.entity';
 import { LessonsGroupEntity } from 'src/modules/lesson/entities/lessons-group.entity';
 import { LessonTypeEntity } from 'src/modules/lesson-types/entities/lesson-type.entity';
+import { DisciplineEntity } from 'src/modules/disciplines/entities/discipline.entity';
 import { LessonsService } from 'src/modules/lesson/services/lessons.service';
 import { LessonAccessService } from 'src/modules/lesson/services/lesson-access.service';
 import { LessonScope } from 'src/modules/lesson/models/lesson-scope.enum';
@@ -40,6 +41,8 @@ export class LessonsExportDataService {
     private lessonGroupsRepository: Repository<LessonsGroupEntity>,
     @InjectRepository(LessonTypeEntity)
     private lessonTypesRepository: Repository<LessonTypeEntity>,
+    @InjectRepository(DisciplineEntity)
+    private disciplinesRepository: Repository<DisciplineEntity>,
   ) {}
 
   async countLessons(kind: LessonExportKind, source: TLessonExportSource, params: ILessonExportParamsModel): Promise<number> {
@@ -55,7 +58,7 @@ export class LessonsExportDataService {
     let cursor: Pick<LessonEntity, 'id' | 'date'> | null = null;
     for (;;) {
       const batchQb = this.buildSourceQuery(kind, source, params)
-        .select(['ls.id', 'ls.date', 'ls.duration', 'ls.name', 'ls.note', 'ls.visibility', 'ls.lessonGroupId', 'ls.lessonTypeId',])
+        .select(['ls.id', 'ls.date', 'ls.duration', 'ls.name', 'ls.note', 'ls.visibility', 'ls.lessonGroupId', 'ls.lessonTypeId', 'ls.disciplineId',])
         .orderBy('ls.date', 'ASC')
         .addOrderBy('ls.id', 'ASC')
         .limit(EXPORT_BATCH_SIZE);
@@ -104,8 +107,9 @@ export class LessonsExportDataService {
     const lessonIds = lessons.map((lesson) => lesson.id);
     const lessonGroupIds = [...new Set(lessons.map((lesson) => lesson.lessonGroupId).filter((id) => id !== null)),];
     const lessonTypeIds = [...new Set(lessons.map((lesson) => lesson.lessonTypeId)),];
+    const disciplineIds = [...new Set(lessons.map((lesson) => lesson.disciplineId).filter((id) => id !== null)),];
 
-    const [teachers, studentGroups, departments, lessonGroups, lessonTypes,] = await Promise.all([
+    const [teachers, studentGroups, departments, lessonGroups, lessonTypes, disciplines,] = await Promise.all([
       this.teacherLessonRepository.createQueryBuilder('tl')
         .innerJoin('tl.teacher', 't')
         .innerJoin('t.user', 'u')
@@ -132,6 +136,13 @@ export class LessonsExportDataService {
         ? this.lessonGroupsRepository.find({ where: { id: In(lessonGroupIds), }, select: ['id', 'name',], })
         : Promise.resolve([]),
       this.lessonTypesRepository.find({ where: { id: In(lessonTypeIds), }, select: ['id', 'name',], }),
+      disciplineIds.length
+        ? this.disciplinesRepository.find({
+          where: { id: In(disciplineIds), },
+          relations: { department: true, },
+          select: { id: true, name: true, department: { id: true, name: true, }, },
+        })
+        : Promise.resolve([]),
     ]);
 
     const teacherNames = this.groupNames(teachers);
@@ -139,6 +150,7 @@ export class LessonsExportDataService {
     const departmentNames = this.groupNames(departments);
     const lessonGroupNames = new Map(lessonGroups.map((group) => [group.id, group.name,]));
     const lessonTypeNames = new Map(lessonTypes.map((lessonType) => [lessonType.id, lessonType.name,]));
+    const disciplineNames = new Map(disciplines.map((discipline) => [discipline.id, `${discipline.name} — ${discipline.department?.name ?? ''}`,]));
 
     return lessons.map((lesson) => ({
       id: lesson.id,
@@ -148,6 +160,7 @@ export class LessonsExportDataService {
       note: lesson.note ?? null,
       visibility: lesson.visibility,
       lessonTypeName: lessonTypeNames.get(lesson.lessonTypeId) ?? '',
+      disciplineName: lesson.disciplineId ? disciplineNames.get(lesson.disciplineId) ?? null : null,
       lessonGroupName: lesson.lessonGroupId ? lessonGroupNames.get(lesson.lessonGroupId) ?? null : null,
       teacherNames: teacherNames.get(lesson.id) ?? [],
       studentGroupNames: studentGroupNames.get(lesson.id) ?? [],

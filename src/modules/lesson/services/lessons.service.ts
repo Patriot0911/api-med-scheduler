@@ -12,6 +12,7 @@ import { LessonDepartmentEntity } from '../entities/lesson-department.entity';
 import { DepartmentEntity } from 'src/modules/departments/entities/department.entity';
 import { SemesterEntity } from 'src/modules/semester/entities/semester.entity';
 import { LessonTypeEntity } from 'src/modules/lesson-types/entities/lesson-type.entity';
+import { DisciplineEntity } from 'src/modules/disciplines/entities/discipline.entity';
 import { IEditLessonModel } from '../models/lessons/edit-lesson.model';
 import { TeacherLessonEntity } from '../entities/teacher-lesson.entity';
 import { StudentGroupLessonEntity } from '../entities/student-group-lesson.entity';
@@ -29,6 +30,7 @@ const ITEM_RELATIONS: FindOptionsRelations<LessonEntity> = {
   lessonGroup: true,
   semester: true,
   lessonType: true,
+  discipline: { department: true, },
 };
 
 /**
@@ -54,6 +56,8 @@ export class LessonsService {
     private departmentsRepository: Repository<DepartmentEntity>,
     @InjectRepository(LessonTypeEntity)
     private lessonTypesRepository: Repository<LessonTypeEntity>,
+    @InjectRepository(DisciplineEntity)
+    private disciplinesRepository: Repository<DisciplineEntity>,
     private readonly lessonsMapper: LessonsMapper,
   ) {}
 
@@ -78,6 +82,7 @@ export class LessonsService {
     await this.assertLessonGroupExists(data.lessonGroupId);
     await this.assertSemesterExists(semesterId);
     await this.assertLessonTypeExists(data.lessonTypeId);
+    await this.assertDisciplineExists(data.disciplineId);
 
     const createdLesson = await this.lessonsRepository.save(
       this.lessonsRepository.create({ ...data, semesterId: semesterId ?? null, }),
@@ -107,6 +112,7 @@ export class LessonsService {
     await this.assertLessonGroupExists(data.lessonGroupId);
     await this.assertSemesterExists(data.semesterId);
     await this.assertLessonTypeExists(data.lessonTypeId);
+    await this.assertDisciplineExists(data.disciplineId);
     Object.assign(lesson, data);
 
     if (teacherIds) {
@@ -155,12 +161,19 @@ export class LessonsService {
 
   /** Everything a lesson refers to, checked up front (e.g. before a series starts writing) */
   async assertLessonRefsExist({
-    teacherIds, departmentIds = [], semesterId, lessonTypeId,
-  }: Pick<ICreateLessonModel, 'teacherIds' | 'departmentIds' | 'semesterId' | 'lessonTypeId'>): Promise<void> {
+    teacherIds, departmentIds = [], semesterId, lessonTypeId, disciplineId,
+  }: Pick<ICreateLessonModel, 'teacherIds' | 'departmentIds' | 'semesterId' | 'lessonTypeId' | 'disciplineId'>): Promise<void> {
     await this.assertTeachersExist(teacherIds);
     await this.assertDepartmentsExist(departmentIds);
     await this.assertSemesterExists(semesterId);
     await this.assertLessonTypeExists(lessonTypeId);
+    await this.assertDisciplineExists(disciplineId);
+  }
+
+  async assertDisciplineExists(disciplineId: string | null | undefined): Promise<void> {
+    if (disciplineId && !await this.disciplinesRepository.existsBy({ id: disciplineId, })) {
+      throw new AppBadRequestException(ErrorCode.DisciplineNotFound, 'The discipline does not exist', { field: 'disciplineId', });
+    }
   }
 
   async assertLessonTypeExists(lessonTypeId: string | undefined): Promise<void> {
@@ -206,7 +219,7 @@ export class LessonsService {
 
   buildLessonsQuery({
     dateFrom, dateTo, search, teacherIds, studentGroupIds, groupTagIds, departmentIds, lessonGroupIds, withoutLessonGroup, semesterIds, lessonTypeIds,
-    visibility,
+    disciplineIds, visibility,
   }: ILessonsFiltersModel): SelectQueryBuilder<LessonEntity> {
     const lessonsQb = this.lessonsRepository.createQueryBuilder('ls');
 
@@ -236,6 +249,9 @@ export class LessonsService {
     }
     if (lessonTypeIds?.length) {
       lessonsQb.andWhere('ls.lessonTypeId IN (:...filterLessonTypeIds)', { filterLessonTypeIds: lessonTypeIds, });
+    }
+    if (disciplineIds?.length) {
+      lessonsQb.andWhere('ls.disciplineId IN (:...filterDisciplineIds)', { filterDisciplineIds: disciplineIds, });
     }
     if (teacherIds?.length) {
       lessonsQb.andWhere(

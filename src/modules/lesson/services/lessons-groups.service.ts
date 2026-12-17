@@ -195,6 +195,7 @@ export class LessonsGroupsService {
         date,
         duration: baseLesson.duration,
         lessonTypeId: baseLesson.lessonTypeId,
+        disciplineId: baseLesson.disciplineId,
         semesterId: semesterIds[index],
         lessonGroupId: baseLesson.lessonGroupId,
         departmentIds: baseLesson.lessonDepartments.map((lessonDepartment) => lessonDepartment.departmentId),

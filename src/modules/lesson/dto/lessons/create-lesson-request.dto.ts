@@ -13,6 +13,14 @@ export class CreateLessonRequestDto implements ICreateLessonModel {
   @IsUUID()
   lessonTypeId: string;
 
+  @ApiPropertyOptional({
+    nullable: true,
+    description: 'Optional discipline; null — none. Teacher domain: a new value only for teachers of the discipline and heads of departments',
+  })
+  @IsOptional()
+  @IsUUID()
+  disciplineId?: string | null;
+
   @ApiPropertyOptional({ nullable: true, })
   @IsOptional()
   @IsUUID()

@@ -8,6 +8,7 @@ export interface ILessonItemModel {
   duration: number;
   note: string | null;
   lessonTypeId: string;
+  disciplineId: string | null;
   semesterId: string | null;
   lessonGroupId: string | null;
   departmentIds: string[];
@@ -15,6 +16,8 @@ export interface ILessonItemModel {
   studentGroupIds: string[];
   // names for display, so clients (anonymous ones included) need no dictionaries
   lessonTypeName: string;
+  disciplineName: string | null;
+  disciplineDepartmentName: string | null;
   lessonGroupName: string | null;
   semesterName: string | null;
   departments: ILessonRefModel[];

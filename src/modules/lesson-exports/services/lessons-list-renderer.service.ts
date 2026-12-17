@@ -33,6 +33,7 @@ const TEXTS: Record<TExportLocale, ILocaleTexts> = {
       [LessonExportColumn.DURATION]: 'Тривалість',
       [LessonExportColumn.NAME]: 'Назва',
       [LessonExportColumn.LESSON_TYPE]: 'Тип',
+      [LessonExportColumn.DISCIPLINE]: 'Дисципліна',
       [LessonExportColumn.LESSON_GROUP]: 'Група занять',
       [LessonExportColumn.TEACHERS]: 'Викладачі',
       [LessonExportColumn.STUDENT_GROUPS]: 'Студентські групи',
@@ -55,6 +56,7 @@ const TEXTS: Record<TExportLocale, ILocaleTexts> = {
       [LessonExportColumn.DURATION]: 'Duration',
       [LessonExportColumn.NAME]: 'Name',
       [LessonExportColumn.LESSON_TYPE]: 'Type',
+      [LessonExportColumn.DISCIPLINE]: 'Discipline',
       [LessonExportColumn.LESSON_GROUP]: 'Lesson group',
       [LessonExportColumn.TEACHERS]: 'Teachers',
       [LessonExportColumn.STUDENT_GROUPS]: 'Student groups',
@@ -76,6 +78,7 @@ const COLUMN_WIDTHS: Record<LessonExportColumn, number> = {
   [LessonExportColumn.DURATION]: 11,
   [LessonExportColumn.NAME]: 40,
   [LessonExportColumn.LESSON_TYPE]: 20,
+  [LessonExportColumn.DISCIPLINE]: 30,
   [LessonExportColumn.LESSON_GROUP]: 30,
   [LessonExportColumn.TEACHERS]: 40,
   [LessonExportColumn.STUDENT_GROUPS]: 30,
@@ -234,6 +237,8 @@ export class LessonsListRendererService {
         return this.text(lesson.name);
       case LessonExportColumn.LESSON_TYPE:
         return this.text(lesson.lessonTypeName);
+      case LessonExportColumn.DISCIPLINE:
+        return this.text(lesson.disciplineName);
       case LessonExportColumn.LESSON_GROUP:
         return this.text(lesson.lessonGroupName);
       case LessonExportColumn.TEACHERS:

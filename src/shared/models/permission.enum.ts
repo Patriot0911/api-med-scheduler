@@ -21,4 +21,7 @@ export enum Permission {
 
   READ_LESSON_TYPES = 'read_lesson_types',
   MANAGE_LESSON_TYPES = 'manage_lesson_types',
+
+  READ_DISCIPLINES = 'read_disciplines',
+  MANAGE_DISCIPLINES = 'manage_disciplines',
 };
