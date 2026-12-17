@@ -9,6 +9,7 @@ import { IDisciplineItemModel } from '../models/discipline-item.model';
 import { IDisciplineDictionaryItem } from '../models/discipline-dictionary-item.model';
 import { ICreateDisciplineModel } from '../models/create-discipline.model';
 import { IEditDisciplineModel } from '../models/edit-discipline.model';
+import { IMyDisciplineItemModel } from '../models/my-discipline-item.model';
 
 /** Disciplines in the teacher domain: not a head → 403 before 404; another department's discipline → 403 after it */
 @Injectable()
@@ -28,6 +29,10 @@ export class ManagedDisciplinesService {
     return await this.disciplinesService.getDictionary(
       (disciplinesQb) => this.disciplineAccessService.applyUsable(disciplinesQb, 'dsc', actor),
     );
+  }
+
+  async getMyDisciplines(actor: ILessonActorModel): Promise<IMyDisciplineItemModel[]> {
+    return actor.teacherId ? await this.disciplinesService.getByTeacher(actor.teacherId) : [];
   }
 
   async getById(disciplineId: string, actor: ILessonActorModel): Promise<IDisciplineItemModel> {

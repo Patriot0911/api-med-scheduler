@@ -3,13 +3,10 @@ export interface IMeetingRefModel {
   name: string;
 };
 
-// no url: the link opens only where the material rights apply
+// no url: full data — GET /meetings/:id/materials
 export interface IMeetingMaterialRefModel {
   id: string;
   title: string;
-  disciplineId: string;
-  disciplineName: string;
-  departmentName: string;
 };
 
 export interface IMeetingItemModel {

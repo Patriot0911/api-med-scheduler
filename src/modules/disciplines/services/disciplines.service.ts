@@ -3,7 +3,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { EntityManager, In, Not, Repository, SelectQueryBuilder } from 'typeorm';
 import { DisciplineEntity } from '../entities/discipline.entity';
 import { DisciplineTeacherEntity } from '../entities/discipline-teacher.entity';
-import { DisciplineMaterialEntity } from '../entities/discipline-material.entity';
+import { MaterialDisciplineEntity } from 'src/modules/materials/entities/material-discipline.entity';
 import { LessonEntity } from 'src/modules/lesson/entities/lesson.entity';
 import { TeacherEntity } from 'src/modules/users/entities/teacher.entity';
 import { DepartmentEntity } from 'src/modules/departments/entities/department.entity';
@@ -36,8 +36,8 @@ export class DisciplinesService {
     private disciplineTeachersRepository: Repository<DisciplineTeacherEntity>,
     @InjectRepository(LessonEntity)
     private lessonsRepository: Repository<LessonEntity>,
-    @InjectRepository(DisciplineMaterialEntity)
-    private materialsRepository: Repository<DisciplineMaterialEntity>,
+    @InjectRepository(MaterialDisciplineEntity)
+    private materialLinksRepository: Repository<MaterialDisciplineEntity>,
   ) {}
 
   async getDictionary(restrict?: TDisciplinesRestriction): Promise<IDisciplineDictionaryItem[]> {
@@ -173,7 +173,7 @@ export class DisciplinesService {
     return await this.getById(disciplineId);
   }
 
-  /** Lessons of the discipline stay, without it (ON DELETE SET NULL); its materials are deleted (ON DELETE CASCADE) */
+  /** Lessons of the discipline stay, without it (ON DELETE SET NULL); materials stay, only their links go (ON DELETE CASCADE) */
   async deleteDiscipline(disciplineId: string): Promise<IDisciplineItemModel> {
     const item = await this.getById(disciplineId);
     await this.disciplinesRepository.delete({ id: disciplineId, });
@@ -220,12 +220,12 @@ export class DisciplinesService {
     if (disciplineIds.length === 0) {
       return new Map();
     }
-    const rows = await this.materialsRepository
-      .createQueryBuilder('mt')
-      .select('mt.disciplineId', 'disciplineId')
+    const rows = await this.materialLinksRepository
+      .createQueryBuilder('mdl')
+      .select('mdl.disciplineId', 'disciplineId')
       .addSelect('COUNT(*)::int', 'materialsCount')
-      .where('mt.disciplineId IN (:...disciplineIds)', { disciplineIds, })
-      .groupBy('mt.disciplineId')
+      .where('mdl.disciplineId IN (:...disciplineIds)', { disciplineIds, })
+      .groupBy('mdl.disciplineId')
       .getRawMany<{ disciplineId: string; materialsCount: number }>();
     return new Map(rows.map(({ disciplineId, materialsCount, }) => [disciplineId, materialsCount,]));
   }

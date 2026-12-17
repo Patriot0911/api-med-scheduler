@@ -5,7 +5,6 @@ import { LessonActor } from 'src/modules/lesson/decorators/lesson-actor.decorato
 import type { ILessonActorModel } from 'src/modules/lesson/models/lesson-actor.model';
 import { IGenericListPayloadResponse } from 'src/shared/models/generic-list-payload.response';
 import { ManagedDisciplinesService } from '../services/managed-disciplines.service';
-import { ManagedDisciplineMaterialsService } from '../services/managed-discipline-materials.service';
 import { GetDisciplinesRequestDto } from '../dto/get-disciplines-request.dto';
 import { CreateDisciplineRequestDto } from '../dto/create-discipline-request.dto';
 import { EditDisciplineRequestDto } from '../dto/edit-discipline-request.dto';
@@ -23,7 +22,6 @@ import { IMyDisciplineItemModel } from '../models/my-discipline-item.model';
 export class DisciplinesController {
   constructor(
     private readonly managedDisciplinesService: ManagedDisciplinesService,
-    private readonly managedMaterialsService: ManagedDisciplineMaterialsService,
   ) {}
 
   @Get()
@@ -41,7 +39,7 @@ export class DisciplinesController {
 
   @Get('my')
   async getMyDisciplines(@LessonActor() actor: ILessonActorModel): Promise<IMyDisciplineItemModel[]> {
-    return await this.managedMaterialsService.getMyDisciplines(actor);
+    return await this.managedDisciplinesService.getMyDisciplines(actor);
   }
 
   @Get(':disciplineId')

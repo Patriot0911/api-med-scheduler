@@ -60,7 +60,7 @@ export class EditMeetingRequestDto implements IEditMeetingModel {
   @IsUUID('all', { each: true, })
   teacherIds?: string[] | null = [];
 
-  @ApiPropertyOptional({ type: [String,], maxItems: 100, default: [], description: 'Materials approved at the meeting; the full list replaces the current one', })
+  @ApiPropertyOptional({ type: [String,], maxItems: 100, default: [], description: 'Linked materials; the full list replaces the current one', })
   @IsOptional()
   @IsArray()
   @ArrayMaxSize(100)

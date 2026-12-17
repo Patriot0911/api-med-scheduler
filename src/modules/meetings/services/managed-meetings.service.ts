@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { MeetingsService, TMaterialsRestriction, TMeetingsRestriction } from './meetings.service';
 import { MeetingAccessService } from './meeting-access.service';
-import { DisciplineAccessService } from 'src/modules/disciplines/services/discipline-access.service';
+import { MaterialAccessService } from 'src/modules/materials/services/material-access.service';
 import { ILessonActorModel } from 'src/modules/lesson/models/lesson-actor.model';
 import { IMeetingItemModel } from '../models/meeting-item.model';
 import { IMeetingListItemModel } from '../models/meeting-list-item.model';
@@ -18,7 +18,7 @@ export class ManagedMeetingsService {
   constructor(
     private readonly meetingsService: MeetingsService,
     private readonly meetingAccessService: MeetingAccessService,
-    private readonly disciplineAccessService: DisciplineAccessService,
+    private readonly materialAccessService: MaterialAccessService,
   ) {}
 
   async getMy(actor: ILessonActorModel, filters: IGetMyMeetingsFiltersModel): Promise<IMeetingListItemModel[]> {
@@ -74,6 +74,6 @@ export class ManagedMeetingsService {
   }
 
   private usableMaterials(actor: ILessonActorModel): TMaterialsRestriction {
-    return (materialsQb, disciplineAlias) => this.disciplineAccessService.applyMaterialsVisibility(materialsQb, disciplineAlias, actor);
+    return (materialsQb) => this.materialAccessService.applyVisibility(materialsQb, 'mt', actor);
   }
 }

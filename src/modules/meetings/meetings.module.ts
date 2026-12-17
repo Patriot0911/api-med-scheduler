@@ -6,9 +6,9 @@ import { MeetingTeacherEntity } from './entities/meeting-teacher.entity';
 import { MeetingMaterialEntity } from './entities/meeting-material.entity';
 import { DepartmentEntity } from '../departments/entities/department.entity';
 import { TeacherEntity } from '../users/entities/teacher.entity';
-import { DisciplineMaterialEntity } from '../disciplines/entities/discipline-material.entity';
+import { MaterialEntity } from '../materials/entities/material.entity';
 import { LessonModule } from '../lesson/lesson.module';
-import { DisciplineAccessModule } from '../disciplines/discipline-access.module';
+import { MaterialAccessModule } from '../materials/material-access.module';
 import { MeetingAccessModule } from './meeting-access.module';
 import { MeetingsController } from './controllers/meetings.controller';
 import { AdminMeetingsController } from './controllers/admin-meetings.controller';
@@ -25,11 +25,11 @@ import { MeetingsMapper } from './mappers/meetings.mapper';
       MeetingMaterialEntity,
       DepartmentEntity,
       TeacherEntity,
-      DisciplineMaterialEntity,
+      MaterialEntity,
     ]),
     // the lesson actor (@LessonActor() resolves it through LessonAccessService)
     LessonModule,
-    DisciplineAccessModule,
+    MaterialAccessModule,
     MeetingAccessModule,
   ],
   controllers: [

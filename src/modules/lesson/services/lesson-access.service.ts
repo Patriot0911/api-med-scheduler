@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Brackets, In, Repository, SelectQueryBuilder } from 'typeorm';
+import { Brackets, In, ObjectLiteral, Repository, SelectQueryBuilder } from 'typeorm';
 import { TeacherEntity } from 'src/modules/users/entities/teacher.entity';
 import { StudentEntity } from 'src/modules/users/entities/student.entity';
 import { DepartmentEntity } from 'src/modules/departments/entities/department.entity';
@@ -88,7 +88,7 @@ export class LessonAccessService {
   }
 
   /** Same rule as canSee, as a query condition on the `ls` alias */
-  applyVisibility(lessonsQb: SelectQueryBuilder<LessonEntity>, actor: ILessonActorModel): SelectQueryBuilder<LessonEntity> {
+  applyVisibility<T extends ObjectLiteral>(lessonsQb: SelectQueryBuilder<T>, actor: ILessonActorModel): SelectQueryBuilder<T> {
     return lessonsQb.andWhere(new Brackets((visibilityQb) => {
       visibilityQb.where('ls.visibility = :allVisibility', { allVisibility: LessonVisibility.ALL, });
       for (const scope of [LessonScope.TEACHING, LessonScope.DEPARTMENT, LessonScope.STUDYING,]) {
@@ -104,7 +104,7 @@ export class LessonAccessService {
    * Lessons related to the actor in the given way, or in any of them. Each scope means the actor is involved
    * in the lesson, so visibility never hides such lessons. Nothing matches when the actor has no such relation.
    */
-  applyScope(lessonsQb: SelectQueryBuilder<LessonEntity>, actor: ILessonActorModel, scopes: LessonScope[]): SelectQueryBuilder<LessonEntity> {
+  applyScope<T extends ObjectLiteral>(lessonsQb: SelectQueryBuilder<T>, actor: ILessonActorModel, scopes: LessonScope[]): SelectQueryBuilder<T> {
     const conditions = scopes
       .map((scope) => this.scopeCondition(scope, actor))
       .filter((condition) => condition !== null);
@@ -114,6 +114,11 @@ export class LessonAccessService {
     return lessonsQb.andWhere(new Brackets((scopeQb) => {
       conditions.forEach(({ sql, params, }) => scopeQb.orWhere(sql, params));
     }));
+  }
+
+  /** Same rule as canEdit, as a query condition on the `ls` alias */
+  applyEditable<T extends ObjectLiteral>(lessonsQb: SelectQueryBuilder<T>, actor: ILessonActorModel): SelectQueryBuilder<T> {
+    return this.applyScope(lessonsQb, actor, [LessonScope.TEACHING, LessonScope.DEPARTMENT,]);
   }
 
   private scopeCondition(scope: LessonScope, actor: ILessonActorModel): { sql: string; params: Record<string, string> } | null {
