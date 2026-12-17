@@ -71,6 +71,7 @@ export class ManagedLessonGroupsService {
     this.lessonAccessService.assertCanUseGroup(actor, await this.findGroup(lessonGroupId));
     this.lessonAccessService.assertIsAuthorAmongTeachers(actor, data.lesson.teacherIds);
     await this.lessonAccessService.assertCanAddLessonDepartments(data.lesson.departmentIds ?? [], data.lesson.teacherIds);
+    await this.managedLessonsService.assertCanUseDiscipline(actor, data.lesson.disciplineId);
     const lessons = await this.lessonsGroupsService.addLessonsToGroup(lessonGroupId, data);
     return lessons.map((lesson) => this.managedLessonsService.withCanEdit(actor, lesson));
   }
@@ -144,6 +145,7 @@ export class ManagedLessonGroupsService {
     this.lessonAccessService.assertIsTeacher(actor);
     this.lessonAccessService.assertIsAuthorAmongTeachers(actor, data.lesson.teacherIds);
     await this.lessonAccessService.assertCanAddLessonDepartments(data.lesson.departmentIds ?? [], data.lesson.teacherIds);
+    await this.managedLessonsService.assertCanUseDiscipline(actor, data.lesson.disciplineId);
     return await this.lessonsGroupsService.createLessonGroupWithLessons(data, {
       createdByTeacherId: actor.teacherId,
       departmentId: null,

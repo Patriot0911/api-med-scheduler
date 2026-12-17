@@ -4,6 +4,8 @@ export interface ICreateLessonModel {
   name: string;
   date: Date;
   duration: number;
+  lessonTypeId: string;
+  disciplineId?: string | null;
   semesterId?: string | null;
   // optional: lessons of a series or lessons that belong together
   lessonGroupId?: string | null;

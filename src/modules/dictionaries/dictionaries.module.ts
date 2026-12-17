@@ -7,6 +7,8 @@ import { StudentGroupsModule } from '../student-groups/student-groups.module';
 import { LessonModule } from '../lesson/lesson.module';
 import { DepartmentsModule } from '../departments/departments.module';
 import { UsersModule } from '../users/users.module';
+import { LessonTypesModule } from '../lesson-types/lesson-types.module';
+import { DisciplinesModule } from '../disciplines/disciplines.module';
 
 @Module({
   imports: [
@@ -16,6 +18,8 @@ import { UsersModule } from '../users/users.module';
     LessonModule,
     DepartmentsModule,
     UsersModule,
+    LessonTypesModule,
+    DisciplinesModule,
   ],
   controllers: [DictionariesController,],
   providers: [DictionariesService,],

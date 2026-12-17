@@ -39,6 +39,7 @@ export enum ErrorCode {
 
   DepartmentNameTaken = 'department-name-taken',
   DepartmentHeadNotMember = 'department-head-not-member',
+  DepartmentHasDisciplines = 'department-has-disciplines',
   TeachersNotFound = 'teachers-not-found',
 
   LessonNotFound = 'lesson-not-found',
@@ -56,6 +57,14 @@ export enum ErrorCode {
   LessonsNotTaught = 'lessons-not-taught',
   LessonNotInGroup = 'lesson-not-in-group',
   RecurrenceInvalid = 'recurrence-invalid',
+
+  LessonTypeNotFound = 'lesson-type-not-found',
+  LessonTypeNameTaken = 'lesson-type-name-taken',
+  LessonTypeInUse = 'lesson-type-in-use',
+
+  DisciplineNotFound = 'discipline-not-found',
+  DisciplineNameTaken = 'discipline-name-taken',
+  DisciplineForbidden = 'discipline-forbidden',
 
   SemesterNotFound = 'semester-not-found',
   SemesterOverlap = 'semester-overlap',

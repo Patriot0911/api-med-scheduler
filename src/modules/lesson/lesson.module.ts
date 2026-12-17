@@ -21,6 +21,9 @@ import { DepartmentEntity } from '../departments/entities/department.entity';
 import { ManagedLessonsService } from './services/managed-lessons.service';
 import { ManagedLessonGroupsService } from './services/managed-lesson-groups.service';
 import { SemesterModule } from '../semester/semester.module';
+import { LessonTypeEntity } from '../lesson-types/entities/lesson-type.entity';
+import { DisciplineEntity } from '../disciplines/entities/discipline.entity';
+import { DisciplineAccessModule } from '../disciplines/discipline-access.module';
 
 @Module({
   imports: [
@@ -33,8 +36,11 @@ import { SemesterModule } from '../semester/semester.module';
       TeacherEntity,
       StudentEntity,
       DepartmentEntity,
+      LessonTypeEntity,
+      DisciplineEntity,
     ]),
     SemesterModule,
+    DisciplineAccessModule,
   ],
   controllers: [
     LessonsController,

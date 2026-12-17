@@ -12,6 +12,8 @@ export interface ILessonsFiltersModel {
   lessonGroupIds?: string[];
   withoutLessonGroup?: boolean;
   semesterIds?: string[];
+  lessonTypeIds?: string[];
+  disciplineIds?: string[];
   // narrows the lessons the reader may see anyway; never widens them
   visibility?: LessonVisibility;
 };

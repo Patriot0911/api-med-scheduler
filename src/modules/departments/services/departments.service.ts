@@ -13,6 +13,7 @@ import { IEditDepartmentModel } from '../models/edit-department.model';
 import { ISetDepartmentHeadModel } from '../models/set-department-head.model';
 import { ISetDepartmentTeachersModel } from '../models/set-department-teachers.model';
 import { TeacherEntity } from 'src/modules/users/entities/teacher.entity';
+import { DisciplineEntity } from 'src/modules/disciplines/entities/discipline.entity';
 import { AppBadRequestException, AppConflictException } from 'src/shared/exceptions/app.exception';
 import { ErrorCode } from 'src/shared/models/error-code.enum';
 
@@ -24,6 +25,8 @@ export class DepartmentsService {
     private departmentsRepository: Repository<DepartmentEntity>,
     @InjectRepository(TeacherEntity)
     private teachersRepository: Repository<TeacherEntity>,
+    @InjectRepository(DisciplineEntity)
+    private disciplinesRepository: Repository<DisciplineEntity>,
   ) {}
 
   async getDepartmentsDictionary(): Promise<IDepartmentDictionaryItem[]> {
@@ -156,6 +159,14 @@ export class DepartmentsService {
     const departmentData = await this.departmentsRepository.findOneOrFail({
       where: { id: departmentId, },
     });
+    const disciplinesCount = await this.disciplinesRepository.countBy({ departmentId, });
+    if (disciplinesCount > 0) {
+      throw new AppConflictException(
+        ErrorCode.DepartmentHasDisciplines,
+        'The department has disciplines; delete them first',
+        { params: { count: disciplinesCount, }, },
+      );
+    }
     // Teachers of this department are detached automatically (FK is ON DELETE SET NULL).
     const removedDepartment = await this.departmentsRepository.remove(departmentData);
     return this.departmentsMapper.entityToItem({ ...removedDepartment, id: departmentId, });

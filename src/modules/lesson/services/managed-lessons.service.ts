@@ -12,6 +12,7 @@ import { ILessonListItemModel } from '../models/lessons/lesson-list-item.model';
 import { IGenericListPayloadResponse } from 'src/shared/models/generic-list-payload.response';
 import { LessonsService } from './lessons.service';
 import { LessonAccessService } from './lesson-access.service';
+import { DisciplineAccessService } from 'src/modules/disciplines/services/discipline-access.service';
 import { AppNotFoundException } from 'src/shared/exceptions/app.exception';
 import { ErrorCode } from 'src/shared/models/error-code.enum';
 
@@ -23,6 +24,7 @@ export class ManagedLessonsService {
     private lessonGroupsRepository: Repository<LessonsGroupEntity>,
     private readonly lessonsService: LessonsService,
     private readonly lessonAccessService: LessonAccessService,
+    private readonly disciplineAccessService: DisciplineAccessService,
   ) {}
 
   async getLessons(filters: IGetLessonsFiltersModel, actor: ILessonActorModel): Promise<IGenericListPayloadResponse<ILessonListItemModel>> {
@@ -43,6 +45,7 @@ export class ManagedLessonsService {
     if (data.lessonGroupId) {
       await this.assertCanUseGroup(actor, data.lessonGroupId);
     }
+    await this.assertCanUseDiscipline(actor, data.disciplineId);
     return this.withCanEdit(actor, await this.lessonsService.createLesson(data));
   }
 
@@ -57,6 +60,9 @@ export class ManagedLessonsService {
     }
     if (data.lessonGroupId && data.lessonGroupId !== lesson.lessonGroupId) {
       await this.assertCanUseGroup(actor, data.lessonGroupId);
+    }
+    if (data.disciplineId !== lesson.disciplineId) {
+      await this.assertCanUseDiscipline(actor, data.disciplineId);
     }
     return this.withCanEdit(actor, await this.lessonsService.editLesson(lessonId, data));
   }
@@ -84,6 +90,18 @@ export class ManagedLessonsService {
     }
     this.lessonAccessService.assertCanSee(actor, this.lessonAccessService.toAccessTarget(lesson));
     return lesson;
+  }
+
+  /**
+   * Only a new discipline is checked: a lesson keeps the one it has even after the teacher leaves the discipline,
+   * and taking the discipline away (null) is up to anyone editing the lesson. Missing — 400 before 403.
+   */
+  async assertCanUseDiscipline(actor: ILessonActorModel, disciplineId: string | null | undefined): Promise<void> {
+    if (!disciplineId) {
+      return;
+    }
+    await this.lessonsService.assertDisciplineExists(disciplineId);
+    await this.disciplineAccessService.assertCanUseDiscipline(actor, disciplineId);
   }
 
   private async assertCanUseGroup(actor: ILessonActorModel, lessonGroupId: string): Promise<void> {

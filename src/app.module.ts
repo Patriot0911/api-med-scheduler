@@ -11,6 +11,8 @@ import { DictionariesModule } from './modules/dictionaries/dictionaries.module';
 import { SemesterModule } from './modules/semester/semester.module';
 import { LessonModule } from './modules/lesson/lesson.module';
 import { DepartmentsModule } from './modules/departments/departments.module';
+import { LessonTypesModule } from './modules/lesson-types/lesson-types.module';
+import { DisciplinesModule } from './modules/disciplines/disciplines.module';
 import { HealthModule } from './modules/health/health.module';
 import { LessonExportsModule } from './modules/lesson-exports/lesson-exports.module';
 import { StatsModule } from './modules/stats/stats.module';
@@ -31,6 +33,8 @@ import {
     SemesterModule,
     StudentGroupsModule,
     DepartmentsModule,
+    LessonTypesModule,
+    DisciplinesModule,
     DictionariesModule,
     HealthModule,
     StatsModule,
