@@ -10,6 +10,8 @@ import { StudentGroupEntity } from 'src/modules/student-groups/entities/student-
 import { TeacherEntity } from 'src/modules/users/entities/teacher.entity';
 import { StudentEntity } from 'src/modules/users/entities/student.entity';
 import { DepartmentEntity } from 'src/modules/departments/entities/department.entity';
+import { MeetingEntity } from 'src/modules/meetings/entities/meeting.entity';
+import { MeetingAccessService } from 'src/modules/meetings/services/meeting-access.service';
 import { LessonAccessService } from 'src/modules/lesson/services/lesson-access.service';
 import { ILessonActorModel } from 'src/modules/lesson/models/lesson-actor.model';
 import { LessonScope } from 'src/modules/lesson/models/lesson-scope.enum';
@@ -19,6 +21,7 @@ import { IGetOverviewStatsModel } from '../models/get-overview-stats.model';
 import {
   ICompletedTeachingStatsModel,
   IOverviewNextLessonModel,
+  IOverviewNextMeetingModel,
   IOverviewPersonalStatsModel,
   IOverviewStatsModel,
   IOverviewStudyingStatsModel,
@@ -52,6 +55,7 @@ export class StatsService {
   constructor(
     private readonly semestersService: SemestersService,
     private readonly lessonAccessService: LessonAccessService,
+    private readonly meetingAccessService: MeetingAccessService,
     private readonly statsMapper: StatsMapper,
     @InjectRepository(LessonEntity)
     private lessonsRepository: Repository<LessonEntity>,
@@ -63,6 +67,8 @@ export class StatsService {
     private studentsRepository: Repository<StudentEntity>,
     @InjectRepository(DepartmentEntity)
     private departmentsRepository: Repository<DepartmentEntity>,
+    @InjectRepository(MeetingEntity)
+    private meetingsRepository: Repository<MeetingEntity>,
     configService: ConfigService,
   ) {
     this.defaultTz = configService.getOrThrow<string>('schedule.tz');
@@ -87,14 +93,16 @@ export class StatsService {
   }
 
   private async getTeachingStats(actor: ILessonActorModel, bounds: IOverviewBounds): Promise<IOverviewTeachingStatsModel> {
-    const [personal, department, month, year,] = await Promise.all([
+    const [personal, nextMeeting, department, month, year,] = await Promise.all([
       this.getPersonalStats(actor, LessonScope.TEACHING, bounds),
+      this.getNextMeeting(actor, bounds.now),
       actor.departmentId ? this.departmentsRepository.findOne({ where: { id: actor.departmentId, }, select: { id: true, name: true, }, }) : null,
       this.getCompleted(actor, LessonScope.TEACHING, bounds.month, bounds.now),
       this.getCompleted(actor, LessonScope.TEACHING, bounds.year, bounds.now),
     ]);
     return {
       ...personal,
+      nextMeeting,
       departmentName: department?.name ?? null,
       isHeadOfDepartment: actor.headOfDepartmentId !== null,
       completed: { month, year, },
@@ -147,6 +155,18 @@ export class StatsService {
       .limit(1)
       .getOne();
     return lesson ? this.statsMapper.lessonToNextLesson(lesson) : null;
+  }
+
+  private async getNextMeeting(actor: ILessonActorModel, now: Date): Promise<IOverviewNextMeetingModel | null> {
+    const meetingsQb = this.meetingsRepository
+      .createQueryBuilder('mtg')
+      .select(['mtg.id', 'mtg.title', 'mtg.date', 'mtg.duration', 'mtg.meetingUrl',])
+      .where('mtg.date > :now', { now, })
+      .orderBy('mtg.date', 'ASC')
+      .addOrderBy('mtg.id', 'ASC')
+      .limit(1);
+    const meeting = await this.meetingAccessService.applyVisibility(meetingsQb, 'mtg', actor).getOne();
+    return meeting ? this.statsMapper.meetingToNextMeeting(meeting) : null;
   }
 
   private async countInPeriod(actor: ILessonActorModel, scope: LessonScope, { from, to, }: IPeriod): Promise<number> {

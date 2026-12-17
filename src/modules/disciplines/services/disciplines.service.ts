@@ -3,6 +3,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { EntityManager, In, Not, Repository, SelectQueryBuilder } from 'typeorm';
 import { DisciplineEntity } from '../entities/discipline.entity';
 import { DisciplineTeacherEntity } from '../entities/discipline-teacher.entity';
+import { DisciplineMaterialEntity } from '../entities/discipline-material.entity';
 import { LessonEntity } from 'src/modules/lesson/entities/lesson.entity';
 import { TeacherEntity } from 'src/modules/users/entities/teacher.entity';
 import { DepartmentEntity } from 'src/modules/departments/entities/department.entity';
@@ -13,6 +14,7 @@ import { IDisciplineListItemModel } from '../models/discipline-list-item.model';
 import { IDisciplineItemModel } from '../models/discipline-item.model';
 import { IDisciplineDictionaryItem } from '../models/discipline-dictionary-item.model';
 import { IDisciplineTeacherModel } from '../models/discipline-teacher.model';
+import { IMyDisciplineItemModel } from '../models/my-discipline-item.model';
 import { ICreateDisciplineModel } from '../models/create-discipline.model';
 import { IEditDisciplineModel } from '../models/edit-discipline.model';
 import { AppBadRequestException, AppConflictException, AppNotFoundException } from 'src/shared/exceptions/app.exception';
@@ -34,6 +36,8 @@ export class DisciplinesService {
     private disciplineTeachersRepository: Repository<DisciplineTeacherEntity>,
     @InjectRepository(LessonEntity)
     private lessonsRepository: Repository<LessonEntity>,
+    @InjectRepository(DisciplineMaterialEntity)
+    private materialsRepository: Repository<DisciplineMaterialEntity>,
   ) {}
 
   async getDictionary(restrict?: TDisciplinesRestriction): Promise<IDisciplineDictionaryItem[]> {
@@ -72,13 +76,18 @@ export class DisciplinesService {
 
     const [disciplines, total,] = await disciplinesQb.getManyAndCount();
     const ids = disciplines.map((discipline) => discipline.id);
-    const [teachers, lessonsCounts,] = await Promise.all([this.getTeachers(ids), this.countLessons(ids),]);
+    const [teachers, lessonsCounts, materialsCounts,] = await Promise.all([
+      this.getTeachers(ids),
+      this.countLessons(ids),
+      this.countMaterials(ids),
+    ]);
 
     return {
       items: disciplines.map((discipline) => this.disciplinesMapper.entityToListItem(
         discipline,
         teachers.get(discipline.id) ?? [],
         lessonsCounts.get(discipline.id) ?? 0,
+        materialsCounts.get(discipline.id) ?? 0,
       )),
       meta: { count: total, },
     };
@@ -92,8 +101,32 @@ export class DisciplinesService {
     if (!discipline) {
       throw this.notFound();
     }
-    const [teachers, lessonsCounts,] = await Promise.all([this.getTeachers([disciplineId,]), this.countLessons([disciplineId,]),]);
-    return this.disciplinesMapper.entityToItem(discipline, teachers.get(disciplineId) ?? [], lessonsCounts.get(disciplineId) ?? 0);
+    const ids = [disciplineId,];
+    const [teachers, lessonsCounts, materialsCounts,] = await Promise.all([
+      this.getTeachers(ids),
+      this.countLessons(ids),
+      this.countMaterials(ids),
+    ]);
+    return this.disciplinesMapper.entityToItem(
+      discipline,
+      teachers.get(disciplineId) ?? [],
+      lessonsCounts.get(disciplineId) ?? 0,
+      materialsCounts.get(disciplineId) ?? 0,
+    );
+  }
+
+  async getByTeacher(teacherId: string): Promise<IMyDisciplineItemModel[]> {
+    const disciplines = await this.disciplinesRepository
+      .createQueryBuilder('dsc')
+      .innerJoin('dsc.department', 'dep')
+      .innerJoin('dsc.disciplineTeachers', 'dt', 'dt.teacherId = :teacherId', { teacherId, })
+      .select(['dsc.id', 'dsc.name', 'dsc.departmentId', 'dep.id', 'dep.name',])
+      .orderBy('dsc.name', 'ASC')
+      .addOrderBy('dep.name', 'ASC')
+      .addOrderBy('dsc.id', 'ASC')
+      .getMany();
+    const materialsCounts = await this.countMaterials(disciplines.map((discipline) => discipline.id));
+    return disciplines.map((discipline) => this.disciplinesMapper.entityToMyItem(discipline, materialsCounts.get(discipline.id) ?? 0));
   }
 
   async findOrFail(disciplineId: string): Promise<DisciplineEntity> {
@@ -140,7 +173,7 @@ export class DisciplinesService {
     return await this.getById(disciplineId);
   }
 
-  /** Lessons of the discipline stay, without it (ON DELETE SET NULL) */
+  /** Lessons of the discipline stay, without it (ON DELETE SET NULL); its materials are deleted (ON DELETE CASCADE) */
   async deleteDiscipline(disciplineId: string): Promise<IDisciplineItemModel> {
     const item = await this.getById(disciplineId);
     await this.disciplinesRepository.delete({ id: disciplineId, });
@@ -181,6 +214,20 @@ export class DisciplinesService {
       .groupBy('ls.disciplineId')
       .getRawMany<{ disciplineId: string; lessonsCount: number }>();
     return new Map(rows.map(({ disciplineId, lessonsCount, }) => [disciplineId, lessonsCount,]));
+  }
+
+  private async countMaterials(disciplineIds: string[]): Promise<Map<string, number>> {
+    if (disciplineIds.length === 0) {
+      return new Map();
+    }
+    const rows = await this.materialsRepository
+      .createQueryBuilder('mt')
+      .select('mt.disciplineId', 'disciplineId')
+      .addSelect('COUNT(*)::int', 'materialsCount')
+      .where('mt.disciplineId IN (:...disciplineIds)', { disciplineIds, })
+      .groupBy('mt.disciplineId')
+      .getRawMany<{ disciplineId: string; materialsCount: number }>();
+    return new Map(rows.map(({ disciplineId, materialsCount, }) => [disciplineId, materialsCount,]));
   }
 
   private async assertTeachersExist(manager: EntityManager, teacherIds: string[]): Promise<void> {

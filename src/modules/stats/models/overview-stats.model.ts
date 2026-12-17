@@ -7,6 +7,14 @@ export interface IOverviewNextLessonModel {
   duration: number;
 };
 
+export interface IOverviewNextMeetingModel {
+  id: string;
+  title: string;
+  date: Date;
+  duration: number;
+  meetingUrl: string | null;
+};
+
 export interface IOverviewPersonalStatsModel {
   nextLesson: IOverviewNextLessonModel | null;
   weekLessons: number;
@@ -22,6 +30,7 @@ export interface ICompletedTeachingStatsModel extends ICompletedStatsModel {
 };
 
 export interface IOverviewTeachingStatsModel extends IOverviewPersonalStatsModel {
+  nextMeeting: IOverviewNextMeetingModel | null;
   departmentName: string | null;
   isHeadOfDepartment: boolean;
   completed: {

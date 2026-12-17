@@ -29,7 +29,7 @@ npm run seed:run                # build + створити роль Admin і к�
 ```
 
 - Swagger: `http://localhost:<APP_PORT>/api/docs` (лише коли `APP_ENV !== 'production'`).
-- Тестів немає: jest-конфіг у `package.json` є, але `*.spec.ts` і скриптів `test` нема (README застарів).
+- Тестів майже немає: jest-конфіг у `package.json` є, скрипта `test` нема (README застарів); поодинокі юніт-тести `*.spec.ts` запускаються `npx jest <файл>`.
 - Усі скрипти TypeORM працюють із **зібраним** `dist/` (`data-source.ts` дивиться в `dist/**/*.entity.js` і `dist/database/migrations/*.js`), тому кожен з них спершу робить `npm run build`.
 - Що з цього й коли можна запускати — `.claude/rules/commands.md`.
 
@@ -62,7 +62,8 @@ src/
   modules/
     auth/  users/  roles/  departments/  student-groups/  semester/  lesson/  dictionaries/  health/
     lesson-types/          # довідник типів занять (тип обов'язковий у кожному занятті)
-    disciplines/           # дисципліни кафедр (власник — кафедра) і їх склад викладачів; права — DisciplineAccessService (завідування)
+    disciplines/           # дисципліни кафедр (власник — кафедра) і їх склад викладачів, навчальні матеріали (https-посилання); права — DisciplineAccessService (завідування, склад)
+    meetings/              # засідання викладачів (учасники — кафедри й викладачі, затвердження матеріалів); права — MeetingAccessService в окремому MeetingAccessModule
     lesson-exports/        # експорт занять в Excel: POST → потік xlsx у відповідь, без зберігання файлів
     stats/                 # GET /stats/overview: лічильники карток Overview (загальні + персональні за ролями)
 ```

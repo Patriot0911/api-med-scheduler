@@ -10,5 +10,6 @@ export interface IDisciplineItemModel {
   createdByTeacherName: string | null;
   teachers: IDisciplineTeacherModel[];
   lessonsCount: number;
+  materialsCount: number;
   canEdit: boolean;
 };
