@@ -1,3 +1,5 @@
+export { CacheModule } from './cache.module';
+export { CacheDriver } from './cache-driver.enum';
 export { CacheService } from './cache.service';
 export { LocalCacheService } from './local-cache.service';
 export type { ILocalCacheOptions } from './local-cache.service';

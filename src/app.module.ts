@@ -1,6 +1,6 @@
 import { Module } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
-import { appConfig, authConfig, dbConfig, exportsConfig, featuresConfig, scheduleConfig } from './config';
+import { appConfig, authConfig, cacheConfig, dbConfig, exportsConfig, featuresConfig, scheduleConfig } from './config';
 import { StudentGroupsModule } from './modules/student-groups/student-groups.module';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { ThrottlerModule } from '@nestjs/throttler';
@@ -18,6 +18,7 @@ import { MaterialsModule } from './modules/materials/materials.module';
 import { HealthModule } from './modules/health/health.module';
 import { LessonExportsModule } from './modules/lesson-exports/lesson-exports.module';
 import { StatsModule } from './modules/stats/stats.module';
+import { CacheModule } from './shared/cache/cache.module';
 import { EXPORT_THROTTLE_LIMIT, EXPORT_THROTTLE_TTL_MS, EXPORT_THROTTLER_NAME } from './modules/lesson-exports/lesson-exports.constants';
 import {
   PASSWORD_RESET_THROTTLE_LIMIT,
@@ -42,9 +43,10 @@ import {
     DictionariesModule,
     HealthModule,
     StatsModule,
+    CacheModule,
     ConfigModule.forRoot({
       isGlobal: true,
-      load: [appConfig, dbConfig, authConfig, featuresConfig, exportsConfig, scheduleConfig,],
+      load: [appConfig, dbConfig, authConfig, featuresConfig, exportsConfig, scheduleConfig, cacheConfig,],
     }),
     // not global (no APP_GUARD): each throttler guard applies only its own named throttler
     ThrottlerModule.forRoot([
