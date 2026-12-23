@@ -29,7 +29,7 @@ npm run seed:run                # build + створити роль Admin і к�
 ```
 
 - Swagger: `http://localhost:<APP_PORT>/api/docs` (лише коли `APP_ENV !== 'production'`).
-- Тестів майже немає: jest-конфіг у `package.json` є, скрипта `test` нема (README застарів); поодинокі юніт-тести `*.spec.ts` запускаються `npx jest <файл>`.
+- Тестів майже немає: jest-конфіг у `package.json` є, скрипта `test` нема; поодинокі юніт-тести `*.spec.ts` запускаються `npx jest <файл>`.
 - Усі скрипти TypeORM працюють із **зібраним** `dist/` (`data-source.ts` дивиться в `dist/**/*.entity.js` і `dist/database/migrations/*.js`), тому кожен з них спершу робить `npm run build`.
 - Що з цього й коли можна запускати — `.claude/rules/commands.md`.
 

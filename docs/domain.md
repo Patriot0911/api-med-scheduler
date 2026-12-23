@@ -4,6 +4,8 @@
 
 ## Сутності
 
+ER-діаграма з колонками, зовнішні ключі з правилами `ON DELETE` і обмеження БД — у [database.md](database.md).
+
 ```
 User ──< user_roles >── Role (permissions: Permission[], rolePriority)
  │
