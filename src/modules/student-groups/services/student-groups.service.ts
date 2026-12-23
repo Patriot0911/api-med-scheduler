@@ -10,6 +10,8 @@ import { ICreateStudentGroupModel } from '../models/create-student-group.model';
 import { IEditStudentGroupModel } from '../models/edit-student-group.model';
 import { GroupTagEntity } from '../entities/group-tags.entity';
 import { IGroupDictionaryItem } from '../models/group-dictionary-item.model';
+import { CacheService } from 'src/shared/cache/cache.service';
+import { CACHE_KEYS, DICTIONARY_CACHE_TTL_MS } from 'src/shared/cache/cache-keys';
 
 @Injectable()
 export class StudentGroupsService {
@@ -19,15 +21,18 @@ export class StudentGroupsService {
     @InjectRepository(GroupTagEntity)
     private groupTagsRepository: Repository<GroupTagEntity>,
     private readonly studentGroupsMapper: StudentGroupsMapper,
+    private readonly cache: CacheService,
   ) {}
 
   async getGroupsDictionary(): Promise<IGroupDictionaryItem[]> {
-    const groups = await this.studentGroupsRepository.find({
-      select: ['id', 'name',],
-    });
-    return groups.map(
-      (g) => this.studentGroupsMapper.entityToDictionaryItem(g),
-    );
+    return await this.cache.getOrSet(CACHE_KEYS.dictionaries.studentGroups, async () => {
+      const groups = await this.studentGroupsRepository.find({
+        select: ['id', 'name',],
+      });
+      return groups.map(
+        (g) => this.studentGroupsMapper.entityToDictionaryItem(g),
+      );
+    }, DICTIONARY_CACHE_TTL_MS);
   }
 
   async getAll(params: IGetStudentGroupsFiltersModel): Promise<IGenericListPayloadResponse<IStudentGroupListItemModel>> {
@@ -77,6 +82,7 @@ export class StudentGroupsService {
       groupTags: tags,
     });
     const createdGroup = await this.studentGroupsRepository.save(newGroup);
+    await this.cache.delete(CACHE_KEYS.dictionaries.studentGroups);
     return this.studentGroupsMapper.entityToItem(createdGroup);
   }
 
@@ -89,6 +95,7 @@ export class StudentGroupsService {
     group.studyYear = groupData.studyYear;
     group.groupTags = await this.findTags(groupData.tagIds);
     await this.studentGroupsRepository.save(group);
+    await this.cache.delete(CACHE_KEYS.dictionaries.studentGroups);
     return true;
   }
 
@@ -98,6 +105,7 @@ export class StudentGroupsService {
       relations: { groupTags: true, },
     });
     const removedStudentGroup = await this.studentGroupsRepository.remove(studentGroupData);
+    await this.cache.delete(CACHE_KEYS.dictionaries.studentGroups);
     return this.studentGroupsMapper.entityToItem({ ...removedStudentGroup, id: studentGroupId, });
   }
 

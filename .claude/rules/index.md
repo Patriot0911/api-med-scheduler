@@ -17,6 +17,7 @@ Claude Code always loads files without `paths`; files with `paths` load when a t
 | DTOs and response models | [dto.md](dto.md) |
 | Entities, migrations, seeds, schema quirks | [persistence.md](persistence.md) |
 | Domain modules (lessons, accounts, roles, departments), `docs/domain.md` | [domain.md](domain.md) |
+| Caching: what is cached, keys, invalidation on writes (`src/modules/**/services`, `src/shared/cache`) | [caching.md](caching.md) |
 | Environment variables (`.env`, `src/config`) | [config.md](config.md) |
 | Docker image, entrypoint, compose, `deploy/` | [docker.md](docker.md) |
 | Branches, CI, Dependabot | [ci.md](ci.md) |

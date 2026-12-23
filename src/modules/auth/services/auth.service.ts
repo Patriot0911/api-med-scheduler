@@ -20,6 +20,8 @@ import { IEditMeModel } from '../models/edit-me.model';
 import { IChangePasswordModel } from '../models/change-password.model';
 import { AppBadRequestException, AppConflictException } from 'src/shared/exceptions/app.exception';
 import { ErrorCode } from 'src/shared/models/error-code.enum';
+import { CacheService } from 'src/shared/cache/cache.service';
+import { CACHE_KEYS } from 'src/shared/cache/cache-keys';
 
 @Injectable()
 export class AuthService {
@@ -33,6 +35,7 @@ export class AuthService {
     private usersRepository: Repository<UserEntity>,
     @InjectRepository(RoleEntity)
     private rolesRepository: Repository<RoleEntity>,
+    private readonly cache: CacheService,
   ) {}
 
   async getMe(userId: string): Promise<IUserPayload> {
@@ -64,6 +67,7 @@ export class AuthService {
       { id: userId, },
       { email: data.email, fullName: data.fullName, },
     );
+    await this.cache.delete(CACHE_KEYS.dictionaries.teachers);
     return this.getMe(userId);
   }
 

@@ -3,7 +3,7 @@ export abstract class CacheService {
 
   abstract set<T>(key: string, value: T, ttlMs?: number): Promise<void>;
 
-  abstract delete(key: string): Promise<void>;
+  abstract delete(...keys: string[]): Promise<void>;
 
   abstract deleteByPrefix(prefix: string): Promise<void>;
 

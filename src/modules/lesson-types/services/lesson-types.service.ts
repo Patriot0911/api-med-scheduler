@@ -13,6 +13,8 @@ import { ICreateLessonTypeModel } from '../models/create-lesson-type.model';
 import { IEditLessonTypeModel } from '../models/edit-lesson-type.model';
 import { AppConflictException, AppNotFoundException } from 'src/shared/exceptions/app.exception';
 import { ErrorCode } from 'src/shared/models/error-code.enum';
+import { CacheService } from 'src/shared/cache/cache.service';
+import { CACHE_KEYS, DICTIONARY_CACHE_TTL_MS } from 'src/shared/cache/cache-keys';
 
 @Injectable()
 export class LessonTypesService {
@@ -22,14 +24,17 @@ export class LessonTypesService {
     private lessonTypesRepository: Repository<LessonTypeEntity>,
     @InjectRepository(LessonEntity)
     private lessonsRepository: Repository<LessonEntity>,
+    private readonly cache: CacheService,
   ) {}
 
   async getLessonTypesDictionary(): Promise<ILessonTypeDictionaryItem[]> {
-    const lessonTypes = await this.lessonTypesRepository.find({
-      select: ['id', 'name',],
-      order: { name: 'ASC', id: 'ASC', },
-    });
-    return lessonTypes.map((lessonType) => this.lessonTypesMapper.entityToDictionaryItem(lessonType));
+    return await this.cache.getOrSet(CACHE_KEYS.dictionaries.lessonTypes, async () => {
+      const lessonTypes = await this.lessonTypesRepository.find({
+        select: ['id', 'name',],
+        order: { name: 'ASC', id: 'ASC', },
+      });
+      return lessonTypes.map((lessonType) => this.lessonTypesMapper.entityToDictionaryItem(lessonType));
+    }, DICTIONARY_CACHE_TTL_MS);
   }
 
   async getAll({ page, pageSize, search, }: IGetLessonTypesFiltersModel): Promise<IGenericListPayloadResponse<ILessonTypeListItemModel>> {
@@ -64,6 +69,7 @@ export class LessonTypesService {
     const createdLessonType = await this.lessonTypesRepository.save(
       this.lessonTypesRepository.create({ name: data.name, }),
     );
+    await this.cache.delete(CACHE_KEYS.dictionaries.lessonTypes);
     return this.lessonTypesMapper.entityToItem(createdLessonType);
   }
 
@@ -71,6 +77,7 @@ export class LessonTypesService {
     await this.findOrFail(lessonTypeId);
     await this.checkNameIsFree(data.name, lessonTypeId);
     const { affected, } = await this.lessonTypesRepository.update({ id: lessonTypeId, }, { name: data.name, });
+    await this.cache.delete(CACHE_KEYS.dictionaries.lessonTypes);
     return !!affected;
   }
 
@@ -82,6 +89,7 @@ export class LessonTypesService {
       throw new AppConflictException(ErrorCode.LessonTypeInUse, 'The lesson type is used by lessons and cannot be deleted', { params: { count, }, });
     }
     await this.lessonTypesRepository.remove(lessonType);
+    await this.cache.delete(CACHE_KEYS.dictionaries.lessonTypes);
     return this.lessonTypesMapper.entityToItem({ ...lessonType, id: lessonTypeId, });
   }
 

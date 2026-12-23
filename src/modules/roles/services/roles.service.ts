@@ -12,6 +12,9 @@ import { IGetRolesFiltersModel } from '../models/get-roles-filters.model';
 import { AuthorityService } from './authority.service';
 import { AppConflictException } from 'src/shared/exceptions/app.exception';
 import { ErrorCode } from 'src/shared/models/error-code.enum';
+import { IRoleDictionaryItemModel } from '../models/role-dictionary-item.model';
+import { CacheService } from 'src/shared/cache/cache.service';
+import { CACHE_KEYS, DICTIONARY_CACHE_TTL_MS } from 'src/shared/cache/cache-keys';
 
 @Injectable()
 export class RolesService {
@@ -20,15 +23,18 @@ export class RolesService {
     private readonly authorityService: AuthorityService,
     @InjectRepository(RoleEntity)
     private rolesRepository: Repository<RoleEntity>,
+    private readonly cache: CacheService,
   ) {}
 
-  async getRolesDictionary() {
-    const roles = await this.rolesRepository.find({
-      select: ['id', 'name',],
-    });
-    return roles.map(
-      (r) => this.rolesMapper.entityToDictionaryItem(r),
-    );
+  async getRolesDictionary(): Promise<IRoleDictionaryItemModel[]> {
+    return await this.cache.getOrSet(CACHE_KEYS.dictionaries.roles, async () => {
+      const roles = await this.rolesRepository.find({
+        select: ['id', 'name',],
+      });
+      return roles.map(
+        (r) => this.rolesMapper.entityToDictionaryItem(r),
+      );
+    }, DICTIONARY_CACHE_TTL_MS);
   }
 
   async getAll(params: IGetRolesFiltersModel, actorId: string): Promise<IGenericListPayloadResponse<IRoleListItemModel>> {
@@ -76,6 +82,7 @@ export class RolesService {
     await this.checkNameIsFree(roleData.name);
 
     const createdRole = await this.rolesRepository.save(newRole);
+    await this.cache.delete(CACHE_KEYS.dictionaries.roles);
     return this.rolesMapper.entityToItem(createdRole, true);
   }
 
@@ -98,6 +105,7 @@ export class RolesService {
         ...nextRole,
       },
     );
+    await this.cache.delete(CACHE_KEYS.dictionaries.roles);
     return !!updatedRole.affected;
   }
 
@@ -109,6 +117,7 @@ export class RolesService {
     this.authorityService.assertCanManageRoles(actor, [role,]);
 
     const removedRole = await this.rolesRepository.remove(role);
+    await this.cache.delete(CACHE_KEYS.dictionaries.roles);
     return this.rolesMapper.entityToItem({ ...removedRole, id: roleId, }, true);
   }
 

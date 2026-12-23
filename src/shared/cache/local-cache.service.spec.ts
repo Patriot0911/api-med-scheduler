@@ -49,6 +49,18 @@ describe('LocalCacheService', () => {
     expect(await cache.get('lessons:1')).toBe(3);
   });
 
+  it('deletes several keys at once', async () => {
+    const cache = new LocalCacheService({ maxEntries: 10, });
+    await cache.set('a', 1);
+    await cache.set('b', 2);
+    await cache.set('c', 3);
+    await cache.delete('a', 'b');
+
+    expect(await cache.get('a')).toBeUndefined();
+    expect(await cache.get('b')).toBeUndefined();
+    expect(await cache.get('c')).toBe(3);
+  });
+
   it('getOrSet calls the factory only on a miss', async () => {
     const cache = new LocalCacheService({ maxEntries: 10, });
     const factory = jest.fn().mockResolvedValue('v');

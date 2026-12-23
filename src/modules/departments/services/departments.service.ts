@@ -16,6 +16,8 @@ import { TeacherEntity } from 'src/modules/users/entities/teacher.entity';
 import { DisciplineEntity } from 'src/modules/disciplines/entities/discipline.entity';
 import { AppBadRequestException, AppConflictException } from 'src/shared/exceptions/app.exception';
 import { ErrorCode } from 'src/shared/models/error-code.enum';
+import { CacheService } from 'src/shared/cache/cache.service';
+import { CACHE_KEYS, DICTIONARY_CACHE_TTL_MS } from 'src/shared/cache/cache-keys';
 
 @Injectable()
 export class DepartmentsService {
@@ -27,16 +29,19 @@ export class DepartmentsService {
     private teachersRepository: Repository<TeacherEntity>,
     @InjectRepository(DisciplineEntity)
     private disciplinesRepository: Repository<DisciplineEntity>,
+    private readonly cache: CacheService,
   ) {}
 
   async getDepartmentsDictionary(): Promise<IDepartmentDictionaryItem[]> {
-    const departments = await this.departmentsRepository.find({
-      select: ['id', 'name',],
-      order: { name: 'ASC', },
-    });
-    return departments.map(
-      (d) => this.departmentsMapper.entityToDictionaryItem(d),
-    );
+    return await this.cache.getOrSet(CACHE_KEYS.dictionaries.departments, async () => {
+      const departments = await this.departmentsRepository.find({
+        select: ['id', 'name',],
+        order: { name: 'ASC', },
+      });
+      return departments.map(
+        (d) => this.departmentsMapper.entityToDictionaryItem(d),
+      );
+    }, DICTIONARY_CACHE_TTL_MS);
   }
 
   async getAll(params: IGetDepartmentsFiltersModel): Promise<IGenericListPayloadResponse<IDepartmentListItemModel>> {
@@ -74,6 +79,7 @@ export class DepartmentsService {
       name: data.name,
     });
     const createdDepartment = await this.departmentsRepository.save(newDepartment);
+    await this.cache.delete(CACHE_KEYS.dictionaries.departments);
     return this.departmentsMapper.entityToItem(createdDepartment);
   }
 
@@ -83,6 +89,7 @@ export class DepartmentsService {
       { id: departmentId, },
       { name: data.name, },
     );
+    await this.cache.delete(CACHE_KEYS.dictionaries.departments, CACHE_KEYS.dictionaries.disciplines);
     return !!updatedDepartment.affected;
   }
 
@@ -108,7 +115,7 @@ export class DepartmentsService {
   async setDepartmentTeachers(departmentId: string, data: ISetDepartmentTeachersModel): Promise<IDepartmentItemModel> {
     const teacherIds = data.teacherIds;
 
-    return await this.departmentsRepository.manager.transaction(async (manager) => {
+    const result = await this.departmentsRepository.manager.transaction(async (manager) => {
       const departmentsRepository = manager.getRepository(DepartmentEntity);
       const teachersRepository = manager.getRepository(TeacherEntity);
 
@@ -153,6 +160,8 @@ export class DepartmentsService {
 
       return this.departmentsMapper.entityToItem(department);
     });
+    await this.cache.delete(CACHE_KEYS.dictionaries.teachers);
+    return result;
   }
 
   async deleteDepartment(departmentId: string): Promise<IDepartmentItemModel> {
@@ -169,6 +178,7 @@ export class DepartmentsService {
     }
     // Teachers of this department are detached automatically (FK is ON DELETE SET NULL).
     const removedDepartment = await this.departmentsRepository.remove(departmentData);
+    await this.cache.delete(CACHE_KEYS.dictionaries.departments, CACHE_KEYS.dictionaries.teachers);
     return this.departmentsMapper.entityToItem({ ...removedDepartment, id: departmentId, });
   }
 

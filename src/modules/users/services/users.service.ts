@@ -29,6 +29,8 @@ import { ISetUserPasswordModel } from '../models/set-user-password.model';
 import { randomBytes } from 'crypto';
 import { AppConflictException } from 'src/shared/exceptions/app.exception';
 import { ErrorCode } from 'src/shared/models/error-code.enum';
+import { CacheService } from 'src/shared/cache/cache.service';
+import { CACHE_KEYS, DICTIONARY_CACHE_TTL_MS } from 'src/shared/cache/cache-keys';
 
 /** Changes to another user's account and profiles follow the role hierarchy, see AuthorityService. */
 @Injectable()
@@ -49,16 +51,19 @@ export class UsersService {
     private readonly usersMapper: UsersMapper,
     private readonly authorityService: AuthorityService,
     private readonly passwordService: PasswordService,
+    private readonly cache: CacheService,
   ) {}
 
   async getTeachersDictionary(): Promise<ITeacherDictionaryItem[]> {
-    const teachers = await this.teachersRepository.find({
-      relations: { user: true, },
-      order: { user: { fullName: 'ASC', }, },
-    });
-    return teachers.map(
-      (t) => this.usersMapper.teacherToDictionaryItem(t),
-    );
+    return await this.cache.getOrSet(CACHE_KEYS.dictionaries.teachers, async () => {
+      const teachers = await this.teachersRepository.find({
+        relations: { user: true, },
+        order: { user: { fullName: 'ASC', }, },
+      });
+      return teachers.map(
+        (t) => this.usersMapper.teacherToDictionaryItem(t),
+      );
+    }, DICTIONARY_CACHE_TTL_MS);
   }
 
   async getAll(params: IGetUsersFiltersModel, actorId: string): Promise<IGenericListPayloadResponse<IUserListItemModel>> {
@@ -201,9 +206,13 @@ export class UsersService {
       user.roles = roles;
     }
 
+    const nameChanged = user.fullName !== data.fullName;
     user.email = data.email;
     user.fullName = data.fullName;
     await this.usersRepository.save(user);
+    if (nameChanged) {
+      await this.cache.delete(CACHE_KEYS.dictionaries.teachers);
+    }
 
     return this.getById(userId, actorId);
   }
@@ -254,6 +263,7 @@ export class UsersService {
     }
 
     const updatedProfile = await this.teachersRepository.save(teacherProfile);
+    await this.cache.delete(CACHE_KEYS.dictionaries.teachers);
     return this.usersMapper.teacherProfileToItem(updatedProfile);
   }
 
@@ -263,6 +273,7 @@ export class UsersService {
       where: { userId, },
     });
     const removedProfile = await this.teachersRepository.remove(teacherProfile);
+    await this.cache.delete(CACHE_KEYS.dictionaries.teachers);
     return this.usersMapper.teacherProfileToItem(removedProfile);
   }
 
@@ -348,6 +359,7 @@ export class UsersService {
       departmentId: data.departmentId ?? null,
     });
     const createdProfile = await this.teachersRepository.save(teacherProfile);
+    await this.cache.delete(CACHE_KEYS.dictionaries.teachers);
     return this.usersMapper.teacherProfileToItem(createdProfile);
   }
 

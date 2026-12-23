@@ -7,7 +7,7 @@ REST API розкладу занять медичного університет
 
 ## Правила
 
-Правила й тематичні довідки — у `.claude/rules/`, карта «контекст → файл» — [.claude/rules/index.md](.claude/rules/index.md). Тут вони не повторюються. Завжди діють `git`, `commands`, `operations`; решта підвантажується за шляхами файлів: конвенції коду й API, анатомія модуля, авторизація й нові дозволи, БД і міграції, `.env`, Docker, гілки й CI.
+Правила й тематичні довідки — у `.claude/rules/`, карта «контекст → файл» — [.claude/rules/index.md](.claude/rules/index.md). Тут вони не повторюються. Завжди діють `git`, `commands`, `operations`; решта підвантажується за шляхами файлів: конвенції коду й API, кешування, анатомія модуля, авторизація й нові дозволи, БД і міграції, `.env`, Docker, гілки й CI.
 
 ## Стек
 
@@ -58,7 +58,7 @@ src/
     validation/            # exceptionFactory ValidationPipe → errors[] з кодами
     filters/               # будь-яка помилка → { status: false, statusCode, code, message, errors? }
     factories/             # @ApiGenericResponses({ [status]: Dto }) для Swagger
-    cache/                 # CacheService (абстракція) + Local / Redis, CacheModule (global) обирає реалізацію за CACHE_DRIVER; збій Redis = промах кешу, запит не падає
+    cache/                 # CacheService (абстракція) + Local / Redis, CacheModule (global) обирає реалізацію за CACHE_DRIVER; збій Redis = промах кешу, запит не падає; ключі — `CACHE_KEYS`, що кешується й коли скидається — `.claude/rules/caching.md`
     models/                # Permission, ErrorCode, IApiErrorResponse, IPaginationFilters, IGenericListPayloadResponse
   modules/
     auth/  users/  roles/  departments/  student-groups/  semester/  lesson/  dictionaries/  health/

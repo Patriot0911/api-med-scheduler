@@ -48,8 +48,10 @@ export class LocalCacheService extends CacheService {
     return Promise.resolve();
   }
 
-  delete(key: string): Promise<void> {
-    this.entries.delete(key);
+  delete(...keys: string[]): Promise<void> {
+    for (const key of keys) {
+      this.entries.delete(key);
+    }
     return Promise.resolve();
   }
 

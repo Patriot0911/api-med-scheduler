@@ -19,6 +19,8 @@ import { ICreateDisciplineModel } from '../models/create-discipline.model';
 import { IEditDisciplineModel } from '../models/edit-discipline.model';
 import { AppBadRequestException, AppConflictException, AppNotFoundException } from 'src/shared/exceptions/app.exception';
 import { ErrorCode } from 'src/shared/models/error-code.enum';
+import { CacheService } from 'src/shared/cache/cache.service';
+import { CACHE_KEYS, DICTIONARY_CACHE_TTL_MS } from 'src/shared/cache/cache-keys';
 
 export type TDisciplinesRestriction = (disciplinesQb: SelectQueryBuilder<DisciplineEntity>) => void;
 
@@ -38,9 +40,18 @@ export class DisciplinesService {
     private lessonsRepository: Repository<LessonEntity>,
     @InjectRepository(MaterialDisciplineEntity)
     private materialLinksRepository: Repository<MaterialDisciplineEntity>,
+    private readonly cache: CacheService,
   ) {}
 
+  /** Only the unrestricted list is cached: a restriction depends on the caller */
   async getDictionary(restrict?: TDisciplinesRestriction): Promise<IDisciplineDictionaryItem[]> {
+    if (!restrict) {
+      return await this.cache.getOrSet(CACHE_KEYS.dictionaries.disciplines, () => this.queryDictionary(), DICTIONARY_CACHE_TTL_MS);
+    }
+    return await this.queryDictionary(restrict);
+  }
+
+  private async queryDictionary(restrict?: TDisciplinesRestriction): Promise<IDisciplineDictionaryItem[]> {
     const disciplinesQb = this.disciplinesRepository
       .createQueryBuilder('dsc')
       .innerJoin('dsc.department', 'dep')
@@ -152,6 +163,7 @@ export class DisciplinesService {
       await this.insertTeachers(manager, created.id, teacherIds);
       return created.id;
     });
+    await this.cache.delete(CACHE_KEYS.dictionaries.disciplines);
     return await this.getById(disciplineId);
   }
 
@@ -159,6 +171,7 @@ export class DisciplinesService {
     const { departmentId, } = await this.findOrFail(disciplineId);
     await this.checkNameIsFree(departmentId, name, disciplineId);
     await this.disciplinesRepository.update({ id: disciplineId, }, { name, });
+    await this.cache.delete(CACHE_KEYS.dictionaries.disciplines);
     return await this.getById(disciplineId);
   }
 
@@ -177,6 +190,7 @@ export class DisciplinesService {
   async deleteDiscipline(disciplineId: string): Promise<IDisciplineItemModel> {
     const item = await this.getById(disciplineId);
     await this.disciplinesRepository.delete({ id: disciplineId, });
+    await this.cache.delete(CACHE_KEYS.dictionaries.disciplines);
     return item;
   }
 

@@ -20,6 +20,8 @@ import { AppBadRequestException } from 'src/shared/exceptions/app.exception';
 import { ErrorCode } from 'src/shared/models/error-code.enum';
 import { SemesterResolver } from 'src/modules/semester/services/semester-resolver.service';
 import { DEFAULT_SEMESTER_MODE, TSemesterMode } from 'src/modules/semester/models/semester-mode.model';
+import { CacheService } from 'src/shared/cache/cache.service';
+import { CACHE_KEYS, DICTIONARY_CACHE_TTL_MS } from 'src/shared/cache/cache-keys';
 
 const DAY_IN_MS = 24 * 60 * 60 * 1000;
 
@@ -44,15 +46,18 @@ export class LessonsGroupsService {
     private readonly lessonGroupsMapper: LessonGroupsMapper,
     private readonly lessonsService: LessonsService,
     private readonly semesterResolver: SemesterResolver,
+    private readonly cache: CacheService,
   ) {}
 
   async getLessonGroupsDictionary(): Promise<ILessonGroupDictionaryItem[]> {
-    const lessonGroups = await this.lessonGroupsRepository.find({
-      select: ['id', 'name',],
-    });
-    return lessonGroups.map(
-      (g) => this.lessonGroupsMapper.entityToDictionaryItem(g),
-    );
+    return await this.cache.getOrSet(CACHE_KEYS.dictionaries.lessonGroups, async () => {
+      const lessonGroups = await this.lessonGroupsRepository.find({
+        select: ['id', 'name',],
+      });
+      return lessonGroups.map(
+        (g) => this.lessonGroupsMapper.entityToDictionaryItem(g),
+      );
+    }, DICTIONARY_CACHE_TTL_MS);
   }
 
   async getAll(
@@ -119,6 +124,7 @@ export class LessonsGroupsService {
       ...ownership,
     });
     const createdLessonGroup = await this.lessonGroupsRepository.save(newLessonGroup);
+    await this.cache.delete(CACHE_KEYS.dictionaries.lessonGroups);
     return this.lessonGroupsMapper.entityToItem(createdLessonGroup);
   }
 
@@ -130,12 +136,13 @@ export class LessonsGroupsService {
         note: data.note,
       },
     );
+    await this.cache.delete(CACHE_KEYS.dictionaries.lessonGroups);
     return !!updatedLessonGroup.affected;
   }
 
   /** Without `withLessons` the lessons stay, out of any group (ON DELETE SET NULL) */
   async deleteLessonGroup(lessonGroupId: string, withLessons = false): Promise<ILessonGroupItemModel> {
-    return await this.lessonGroupsRepository.manager.transaction(async (manager) => {
+    const result = await this.lessonGroupsRepository.manager.transaction(async (manager) => {
       const lessonGroupData = await manager.findOneOrFail(LessonsGroupEntity, {
         where: { id: lessonGroupId, },
       });
@@ -145,6 +152,8 @@ export class LessonsGroupsService {
       await manager.remove(lessonGroupData);
       return this.lessonGroupsMapper.entityToItem({ ...lessonGroupData, id: lessonGroupId, });
     });
+    await this.cache.delete(CACHE_KEYS.dictionaries.lessonGroups);
+    return result;
   }
 
   async assignLessonToGroup(lessonGroupId: string, lessonId: string): Promise<boolean> {
@@ -221,6 +230,8 @@ export class LessonsGroupsService {
       note: lessonGroup.note,
       ...ownership,
     }));
+    // before the lessons: if one of them fails, the group already exists
+    await this.cache.delete(CACHE_KEYS.dictionaries.lessonGroups);
     return {
       lessonGroup: this.lessonGroupsMapper.entityToItem(createdLessonGroup),
       lessons: await this.createLessonsAt(createdLessonGroup.id, lesson, dates, semesterMode),

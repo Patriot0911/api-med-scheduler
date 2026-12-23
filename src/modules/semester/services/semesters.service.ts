@@ -19,6 +19,8 @@ import { IEditSemesterPeriodsModel, ISemesterPeriodModel } from '../models/semes
 import { AppConflictException, AppNotFoundException } from 'src/shared/exceptions/app.exception';
 import { ErrorCode } from 'src/shared/models/error-code.enum';
 import { SEMESTER_LESSONS_SAMPLE_SIZE } from '../semester.constants';
+import { CacheService } from 'src/shared/cache/cache.service';
+import { CACHE_KEYS, DICTIONARY_CACHE_TTL_MS } from 'src/shared/cache/cache-keys';
 
 const PG_EXCLUSION_VIOLATION = '23P01';
 
@@ -38,15 +40,18 @@ export class SemestersService {
     private semestersRepository: Repository<SemesterEntity>,
     @InjectRepository(LessonEntity)
     private lessonsRepository: Repository<LessonEntity>,
+    private readonly cache: CacheService,
   ) {}
 
   async getSemesterDictionary(): Promise<ISemesterDictionaryItem[]> {
-    const semesters = await this.semestersRepository.find({
-      order: { dateFrom: 'ASC', id: 'ASC', },
-    });
-    return semesters.map(
-      (s) => this.semestersMapper.entityToDictionaryItem(s),
-    );
+    return await this.cache.getOrSet(CACHE_KEYS.dictionaries.semesters, async () => {
+      const semesters = await this.semestersRepository.find({
+        order: { dateFrom: 'ASC', id: 'ASC', },
+      });
+      return semesters.map(
+        (s) => this.semestersMapper.entityToDictionaryItem(s),
+      );
+    }, DICTIONARY_CACHE_TTL_MS);
   }
 
   async getAll(params: IGetSemestersFiltersModel): Promise<IGenericListPayloadResponse<ISemesterListItemModel>> {
@@ -114,19 +119,19 @@ export class SemestersService {
   }
 
   async createSemester({ name, dateFrom, dateTo, attachLessons, }: ICreateSemesterModel): Promise<ISemesterSaveResultModel> {
-    return await this.withOverlapGuard(() => this.semestersRepository.manager.transaction(async (manager) => {
+    return await this.invalidatingDictionary(() => this.withOverlapGuard(() => this.semestersRepository.manager.transaction(async (manager) => {
       await this.assertNoOverlap(manager, { dateFrom, dateTo, });
       const semester = await manager.save(manager.create(SemesterEntity, { name, dateFrom, dateTo, }));
       return {
         semester: this.semestersMapper.entityToItem(semester),
         attachedCount: await this.attachLessons(manager, semester, attachLessons),
       };
-    }));
+    })));
   }
 
   /** Lessons attached earlier stay attached even when they end up outside the new period */
   async editSemester({ name, dateFrom, dateTo, attachLessons, }: IEditSemesterModel, semesterId: string): Promise<ISemesterSaveResultModel> {
-    return await this.withOverlapGuard(() => this.semestersRepository.manager.transaction(async (manager) => {
+    return await this.invalidatingDictionary(() => this.withOverlapGuard(() => this.semestersRepository.manager.transaction(async (manager) => {
       const semester = await this.findOrFail(manager, semesterId, true);
       await this.assertNoOverlap(manager, { dateFrom, dateTo, }, semesterId);
       Object.assign(semester, { name, dateFrom, dateTo, });
@@ -135,13 +140,13 @@ export class SemestersService {
         semester: this.semestersMapper.entityToItem(semester),
         attachedCount: await this.attachLessons(manager, semester, attachLessons),
       };
-    }));
+    })));
   }
 
   /** Neighbours can move a shared boundary at once: overlaps are checked only after every row is updated */
   async editPeriods({ items, }: IEditSemesterPeriodsModel): Promise<ISemesterItemModel[]> {
     const ids = items.map((item) => item.id);
-    return await this.withOverlapGuard(() => this.semestersRepository.manager.transaction(async (manager) => {
+    return await this.invalidatingDictionary(() => this.withOverlapGuard(() => this.semestersRepository.manager.transaction(async (manager) => {
       await manager.query(`SET CONSTRAINTS ${SEMESTERS_NO_OVERLAP} DEFERRED`);
       const locked = await manager.find(SemesterEntity, {
         where: { id: In(ids), },
@@ -169,12 +174,12 @@ export class SemestersService {
 
       const semesters = await manager.find(SemesterEntity, { where: { id: In(ids), }, order: { dateFrom: 'ASC', id: 'ASC', }, });
       return semesters.map((semester) => this.semestersMapper.entityToItem(semester));
-    }));
+    })));
   }
 
   /** The semester's lessons stay in the schedule without a semester */
   async deleteSemester(semesterId: string): Promise<ISemesterDeleteResultModel> {
-    return await this.semestersRepository.manager.transaction(async (manager) => {
+    return await this.invalidatingDictionary(() => this.semestersRepository.manager.transaction(async (manager) => {
       const semester = await this.findOrFail(manager, semesterId, true);
       const { affected, } = await manager.update(LessonEntity, { semesterId, }, { semesterId: null, });
       await manager.delete(SemesterEntity, { id: semesterId, });
@@ -182,7 +187,13 @@ export class SemestersService {
         semester: this.semestersMapper.entityToItem(semester),
         detachedCount: affected ?? 0,
       };
-    });
+    }));
+  }
+
+  private async invalidatingDictionary<R>(write: () => Promise<R>): Promise<R> {
+    const result = await write();
+    await this.cache.delete(CACHE_KEYS.dictionaries.semesters);
+    return result;
   }
 
   private async findOrFail(manager: EntityManager, semesterId: string, lock = false): Promise<SemesterEntity> {

@@ -50,9 +50,12 @@ export class RedisCacheService extends CacheService implements OnModuleDestroy {
     }, undefined);
   }
 
-  async delete(key: string): Promise<void> {
+  async delete(...keys: string[]): Promise<void> {
+    if (!keys.length) {
+      return;
+    }
     await this.safely(async () => {
-      await this.client.unlink(this.fullKey(key));
+      await this.client.unlink(...keys.map((key) => this.fullKey(key)));
     }, undefined);
   }
 
