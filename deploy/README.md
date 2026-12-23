@@ -5,17 +5,20 @@
 ```
 reverse proxy на хості (TLS, домени)
   ├─ сайт      ─► 127.0.0.1:4000 ─► med-web      (front-med-scheduler, /app/med-scheduler/front)
-  └─ API       ─► 127.0.0.1:3000 ─► med-api ─► med-postgres   (цей репозиторій, /app/med-scheduler/api)
+  └─ API       ─► 127.0.0.1:3000 ─► med-api ─┬─► med-postgres   (цей репозиторій, /app/med-scheduler/api)
+                                              └─► med-redis      (кеш)
 ```
 
-Браузер ходить в API напряму за його доменом (адреса вшита в образ фронту), тож спільна Docker-мережа між api і web не потрібна. Postgres доступний лише всередині проєкту `med-api` і на `127.0.0.1` хоста (бекапи, SSH-тунель).
+Браузер ходить в API напряму за його доменом (адреса вшита в образ фронту), тож спільна Docker-мережа між api і web не потрібна. Postgres доступний лише всередині проєкту `med-api` і на `127.0.0.1` хоста (бекапи, SSH-тунель). Redis — лише всередині проєкту `med-api`, порт на хост не публікується.
+
+Redis — тільки кеш: з паролем (`REDIS_PASSWORD`), `maxmemory 128mb` з витісненням LRU, без запису на диск — після рестарту порожній, і це нормально. Якщо Redis недоступний, API працює далі без кешу (промах, у лозі одне попередження), тому `api` чекає лише його старту, а не `healthy`. Повернутися на кеш у пам'яті процесу — `CACHE_DRIVER=local` у `.env` і `docker compose up -d api`.
 
 ## Файли
 
 | Файл | Що це | На сервері |
 |---|---|---|
-| `docker-compose.yml` | `postgres` + одноразовий `migrate` + `api`; `api` стартує лише після успішного `migrate` | `/app/med-scheduler/api/docker-compose.yml` |
-| `.env.example` | шаблон єдиного `.env` (БД, JWT, CORS, порти, тег образу) | `/app/med-scheduler/api/.env`, `chmod 600` |
+| `docker-compose.yml` | `postgres` + `redis` + одноразовий `migrate` + `api`; `api` стартує лише після успішного `migrate` | `/app/med-scheduler/api/docker-compose.yml` |
+| `.env.example` | шаблон єдиного `.env` (БД, Redis, JWT, CORS, порти, тег образу) | `/app/med-scheduler/api/.env`, `chmod 600` |
 | `docker/daemon.json` | ротація логів Docker, `live-restore` | `/etc/docker/daemon.json` |
 
 Compose фронту — `front-med-scheduler/deploy/docker-compose.yml` → `/app/med-scheduler/front/`.
@@ -45,6 +48,27 @@ docker compose run --rm api seed           # лише на порожній БД
 У GitHub (обидва репо), environment `production`: secrets `SSH_HOST`, `SSH_USER`, `SSH_KEY`. Фронт додатково — repository variable `NEXT_PUBLIC_API_URL` (`https://<домен API>/api`).
 
 `docker-compose.yml` на сервер workflow не копіює: змінив його в репо — онови вручну.
+
+## Оновлення compose на вже розгорнутому сервері
+
+Перестворювати стек (`docker compose down` + `up`) не треба, і `down -v` — ніколи (видалить том з БД). `docker compose up -d` сам порівнює конфіг кожного сервісу з тим, що запущено, і чіпає лише змінені: новий сервіс створює, змінений контейнер перестворює, решту лишає. Іменовані томи (`pgdata`) зберігаються.
+
+Порядок важливий: обов'язкова змінна (як `REDIS_PASSWORD`) має з'явитися в `.env` **раніше** за новий compose — інакше будь-яка `docker compose …`, зокрема в `deploy.yml`, падає на інтерполяції ще до старту контейнерів.
+
+На прикладі додавання Redis:
+
+```bash
+cd /app/med-scheduler/api
+cp docker-compose.yml docker-compose.yml.bak
+# 1. .env: додати REDIS_PASSWORD=<openssl rand -base64 48>
+# 2. покласти новий docker-compose.yml з репо
+docker compose config -q                 # перевірка: змінні й синтаксис
+docker compose up -d                     # створить med-redis; postgres без змін; migrate відпрацює; api перествориться (кілька секунд простою)
+docker compose ps                        # med-redis і med-api — healthy
+docker compose logs --tail 50 api        # немає «Redis cache unavailable»
+```
+
+Старий образ API (без кешу) нові змінні просто ігнорує, тож compose можна оновити до або після деплою коду. Відкат: повернути `docker-compose.yml.bak` і `docker compose up -d --remove-orphans` — `med-redis` буде видалено.
 
 ## Ручні операції
 

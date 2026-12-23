@@ -33,6 +33,30 @@ services:
       timeout: 5s
       retries: 10
 
+  # cache only: no persistence, a restart starts empty; not published, reachable only inside the med-api network
+  redis:
+    image: redis:7-alpine
+    container_name: med-redis
+    restart: unless-stopped
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?}
+    command:
+      - sh
+      - -c
+      - >-
+        exec redis-server
+        --requirepass "$$REDIS_PASSWORD"
+        --save ''
+        --appendonly no
+        --maxmemory 128mb
+        --maxmemory-policy allkeys-lru
+    mem_limit: 192m
+    healthcheck:
+      test: ['CMD-SHELL', 'REDISCLI_AUTH="$$REDIS_PASSWORD" redis-cli ping | grep -q PONG']
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
   migrate:
     image: ${API_IMAGE:-ghcr.io/patriot0911/api-med-scheduler}:${API_TAG:-latest}
     command: migrate
@@ -56,6 +80,9 @@ services:
     environment:
       <<: *api-env
       NODE_OPTIONS: --max-old-space-size=320
+      # CACHE_DRIVER=local in .env switches the cache back to in-process without touching this file
+      CACHE_DRIVER: ${CACHE_DRIVER:-redis}
+      REDIS_URL: redis://redis:6379/0
     # the host reverse proxy terminates TLS and forwards the API domain here
     ports:
       - '127.0.0.1:${API_PORT:-3000}:3000'
@@ -64,6 +91,9 @@ services:
         condition: service_completed_successfully
       postgres:
         condition: service_healthy
+      # started, not healthy: the cache degrades to misses, so a broken Redis must not block the API
+      redis:
+        condition: service_started
     mem_limit: 448m
     stop_grace_period: 20s
     healthcheck:

@@ -8,7 +8,8 @@ import { LocalCacheService } from './local-cache.service';
 import { RedisCacheService } from './redis-cache.service';
 
 /** No offline queue: while disconnected a command fails at once and the cache degrades to a miss instead of holding the request */
-const createRedisClient = (url: string): Redis => new Redis(url, {
+const createRedisClient = (url: string, password?: string): Redis => new Redis(url, {
+  password,
   connectTimeout: 5000,
   maxRetriesPerRequest: 1,
   enableOfflineQueue: false,
@@ -22,7 +23,7 @@ const createRedisClient = (url: string): Redis => new Redis(url, {
       inject: [cacheConfig.KEY,],
       useFactory: (config: ConfigType<typeof cacheConfig>): CacheService => {
         if (config.driver === CacheDriver.Redis && config.redisUrl) {
-          return new RedisCacheService(createRedisClient(config.redisUrl), {
+          return new RedisCacheService(createRedisClient(config.redisUrl, config.redisPassword), {
             keyPrefix: config.keyPrefix,
             defaultTtlMs: config.defaultTtlMs,
           });

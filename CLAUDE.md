@@ -16,7 +16,7 @@ NestJS 11 · TypeORM 0.3 · PostgreSQL 16 · Passport JWT (access + refresh) · 
 ## Команди
 
 ```bash
-docker compose up -d            # Postgres (порт і креди з .env: DB_PORT, DB_USER, DB_PASSWORD, DB_NAME)
+docker compose up -d            # Postgres (порт і креди з .env: DB_PORT, DB_USER, DB_PASSWORD, DB_NAME) + Redis (REDIS_PORT, дефолт 6379)
 npm run start:dev               # dev-сервер з watch
 npm run build                   # nest build → dist/
 npm run lint                    # eslint --fix по всьому репозиторію

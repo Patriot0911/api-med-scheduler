@@ -37,22 +37,24 @@ Two independent git repositories in one folder: `api-med-scheduler` (NestJS 11 +
 | Service | Image | Role | Depends on |
 |---|---|---|---|
 | `postgres` | `postgres:16-alpine` | the only state store (users, roles, lessons…) | named volume `pgdata` |
+| `redis` | `redis:7-alpine` | cache only (`CacheService`): password, `maxmemory 128mb` + `allkeys-lru`, no persistence; not published | — |
 | `migrate` | API image, `command: migrate` | one-shot: applies migrations, then exits | Postgres healthy |
-| `api` | `ghcr.io/patriot0911/api-med-scheduler:<tag>` | REST API, JWT auth, container port 3000 | `migrate` completed successfully, Postgres healthy |
+| `api` | `ghcr.io/patriot0911/api-med-scheduler:<tag>` | REST API, JWT auth, container port 3000 | `migrate` completed successfully, Postgres healthy, Redis started (not healthy: a Redis failure degrades to cache misses) |
 | `web` | `ghcr.io/patriot0911/front-med-scheduler:<tag>` | Next.js SSR/static, container port 3000 | — (the browser calls the API) |
 
 One instance of each. External entry is a reverse proxy on the host that terminates TLS and forwards the two domains to the loopback ports below; its config is not in the repo yet — do not invent its details, ask.
 
-What the project does **not** have and should not get without a reason: Redis/cache, queues, brokers, object storage, SMTP (password reset works without email for now), a session service (no cookies, Bearer tokens only). If a feature needs one, it is an architectural decision to agree with the user first.
+What the project does **not** have and should not get without a reason: queues, brokers, object storage, SMTP (password reset works without email for now), a session service (no cookies, Bearer tokens only). If a feature needs one, it is an architectural decision to agree with the user first. Redis is there **only as a cache** (agreed 2026-12-23): no queues, sessions or other state on it — it starts empty after every restart.
 
 ### How they communicate
 
 ```
 browser ──HTTPS──► host reverse proxy ─┬─ site domain ─► 127.0.0.1:4000 ─► web :3000
-                                       └─ API domain  ─► 127.0.0.1:3000 ─► api :3000 ─► postgres :5432
+                                       └─ API domain  ─► 127.0.0.1:3000 ─► api :3000 ─┬► postgres :5432
+                                                                                      └► redis :6379
 ```
 
-- api and postgres share the default network of compose project `med-api`; `DB_HOST=postgres`. web is a separate project with no network link to api.
+- api, postgres and redis share the default network of compose project `med-api`; `DB_HOST=postgres`, `REDIS_URL=redis://redis:6379/0`. web is a separate project with no network link to api.
 - Every published port is bound to `127.0.0.1` only. Never publish on `0.0.0.0`: Docker's iptables rules bypass ufw. Postgres on `127.0.0.1:5432` is for backups / SSH tunnels.
 - The frontend does **not** proxy the API: the API URL (`NEXT_PUBLIC_API_URL=https://<api domain>/api`) is inlined into the client bundle at `next build` → the web image is built per environment (the build arg is mandatory, the build fails without it).
 - The API must have `CORS_ORIGINS=https://<frontend domain>` (in production it will not start without it). `credentials` is disabled.
@@ -76,10 +78,10 @@ Server layout (one server, Docker Compose):
 
 | Path | Compose project | Services | Files from the repo |
 |---|---|---|---|
-| `/app/med-scheduler/api` | `med-api` | `postgres`, `migrate`, `api` (`med-postgres`, `med-api`) | `api-med-scheduler/deploy/docker-compose.yml` + `.env` from `deploy/.env.example` (`chmod 600`) |
+| `/app/med-scheduler/api` | `med-api` | `postgres`, `redis`, `migrate`, `api` (`med-postgres`, `med-redis`, `med-api`) | `api-med-scheduler/deploy/docker-compose.yml` + `.env` from `deploy/.env.example` (`chmod 600`) |
 | `/app/med-scheduler/front` | `med-web` | `web` (`med-web`) | `front-med-scheduler/deploy/docker-compose.yml`, no `.env` needed |
 
-- A single `.env` per project feeds both compose interpolation (`DB_*` → Postgres, `API_PORT`, `DB_PORT`, `API_TAG`) and the api/migrate containers (`env_file`). In-container `APP_ENV`, `APP_PORT`, `DB_HOST`, `DB_PORT`, `DB_MIGRATIONS_RUN` are fixed in the compose file.
+- A single `.env` per project feeds both compose interpolation (`DB_*` → Postgres, `REDIS_PASSWORD` → Redis, `API_PORT`, `DB_PORT`, `API_TAG`) and the api/migrate containers (`env_file`). In-container `APP_ENV`, `APP_PORT`, `DB_HOST`, `DB_PORT`, `DB_MIGRATIONS_RUN` and the api's `REDIS_URL` are fixed in the compose file; `CACHE_DRIVER` defaults to `redis` there and `.env` can set `local`. A new required variable must reach the server `.env` before the new compose file, or every `docker compose` command (the deploy workflow too) fails on interpolation.
 - Image tags: `latest` and `sha-<short>`; compose uses `${API_TAG:-latest}` / `${WEB_TAG:-latest}`.
 - CD — `.github/workflows/deploy.yml` in each repo, on push to `production` and manually: job `ci` (calls `ci.yml` via `workflow_call`, docker check off) → `build · push` to GHCR with `GITHUB_TOKEN` → `deploy to server` via `appleboy/ssh-action`: `cd /app/med-scheduler/<api|front> && docker compose pull && docker compose up -d`, poll `docker inspect` health of `med-api` / `med-web` for up to 90 s (print logs and fail otherwise), `docker image prune -f`. Concurrency group `deploy-production`, never cancelled midway.
 - GitHub setup: environment `production` with secrets `SSH_HOST`, `SSH_USER`, `SSH_KEY` in both repos; front also needs repository variable `NEXT_PUBLIC_API_URL`.
@@ -90,7 +92,7 @@ Server layout (one server, Docker Compose):
 
 ### Resources
 
-Limits set in the compose files: postgres `mem_limit` 1536m (`shared_buffers=512MB`, `effective_cache_size=1536MB`, `max_connections=60`, logs queries >500 ms), api and web 448m each (`NODE_OPTIONS=--max-old-space-size=320`). Total ≈ 2.5 GB → a VPS with 4 GB RAM leaves headroom. TypeORM's default pool is 10 connections per instance. Docker logs are rotated by `api-med-scheduler/deploy/docker/daemon.json` (`local` driver, 5×20 MB, `live-restore`), installed as `/etc/docker/daemon.json`.
+Limits set in the compose files: postgres `mem_limit` 1536m (`shared_buffers=512MB`, `effective_cache_size=1536MB`, `max_connections=60`, logs queries >500 ms), api and web 448m each (`NODE_OPTIONS=--max-old-space-size=320`), redis 192m (`maxmemory 128mb`). Total ≈ 2.6 GB → a VPS with 4 GB RAM leaves headroom. TypeORM's default pool is 10 connections per instance. Docker logs are rotated by `api-med-scheduler/deploy/docker/daemon.json` (`local` driver, 5×20 MB, `live-restore`), installed as `/etc/docker/daemon.json`.
 
 ### CI
 

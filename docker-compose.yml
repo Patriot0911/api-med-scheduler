@@ -10,5 +10,12 @@ services:
     volumes:
       - pgdata_dev:/var/lib/postgresql/data
 
+  # cache only: nothing is persisted, a restart starts empty
+  redis:
+    image: redis:7-alpine
+    command: ['redis-server', '--save', '', '--appendonly', 'no', '--maxmemory', '64mb', '--maxmemory-policy', 'allkeys-lru',]
+    ports:
+      - "127.0.0.1:${REDIS_PORT:-6379}:6379"
+
 volumes:
   pgdata_dev:

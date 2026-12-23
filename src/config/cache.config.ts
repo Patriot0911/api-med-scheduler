@@ -37,5 +37,6 @@ export default registerAs('cache', () => {
     defaultTtlMs: parseDurationSeconds('CACHE_DEFAULT_TTL', 300) * 1000,
     localMaxEntries: readPositiveInt('CACHE_LOCAL_MAX_ENTRIES', 10000),
     redisUrl: readRedisUrl(driver),
+    redisPassword: process.env.REDIS_PASSWORD || undefined,
   };
 });
